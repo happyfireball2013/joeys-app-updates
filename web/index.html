@@ -51,7 +51,7 @@ html.desk-bar #updNotice{top:48px}
 #updNotice .un-x:hover{background:var(--surface-2)}
 .na-row small{display:block;font-weight:400;color:var(--ink-2);font-size:.78rem}
 </style>
-<script>window.JOEY_WEB_VERSION = 202610301652;</script>
+<script>window.JOEY_WEB_VERSION = 202611071234;</script>
 <script src="capacitor.js"></script>
 <script src="firebase-config.js"></script>
 <title>Joey's Multipurpose App</title>
@@ -720,6 +720,9 @@ textarea.rem-note-in{min-height:64px;max-height:40vh;overflow:auto;field-sizing:
 .th-face{width:115%;height:115%;object-fit:contain;display:block}
 .ll-face .th-face{width:44px;height:44px}.ll-faces.big .ll-face .th-face{width:56px;height:56px}.ll-face-lg .th-face{width:52px;height:52px}.w-ll .ll-faces .ll-face .th-face{width:36px;height:36px}
 :root.th-has-empty .empty::before{content:"";display:block;width:110px;height:110px;margin:0 auto 10px;background:var(--th-empty) center/contain no-repeat}
+html.kb-open .dock,html.kb-open #thMascot,html.kb-open #buddyPeek{visibility:hidden!important;transition:none!important}
+html.kb-open #buddyBubble{bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+html.kb-open .toast{bottom:12px}
 #thMascot{position:fixed;right:10px;bottom:calc(84px + env(safe-area-inset-bottom,0px));width:calc(76px * var(--bud-k,1));height:calc(76px * var(--bud-k,1));z-index:4;pointer-events:none}
 #thMascot img,#thMascot canvas{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 2px 3px rgba(0,0,0,.2))}
 #thMascot.open{z-index:66}
@@ -1604,6 +1607,14 @@ function remShowStatus(r){
   const st = remStatus(Object.assign({}, r, {done:false}));   // stays in its own section until it fades…
   return st === 'overdue' ? 'today' : st;   // …but a checked-off one doesn't belong in Overdue
 }
+/** Checking off a daily (or weekday) reminder that's been sitting on an old date: it counts as today's, so it shows today's
+ *  date while checked and comes back tomorrow (Joey: it kept showing the day it was made). Weekly/monthly keep their own day. */
+function remDoneDate(r){
+  const t = todayStr();
+  if (!r || !r.date || r.date >= t) return r ? r.date : '';
+  if (r.repeat === 'daily' || (r.repeat === 'weekdays' && ![0, 6].includes(new Date().getDay()))) return t;
+  return r.date;
+}
 function remRoll(){
   sfxMute++; setTimeout(() => sfxMute--, 0);   // coming back after 4 AM isn't you unchecking it
   const b = remBoundary();
@@ -1639,15 +1650,15 @@ function toggleRem(id){
     setTimeout(() => {
       remLeaving.delete(id);
       const cur = S.reminders[id]; if (!cur || cur.done) return;
-      sfxMute++; try { putItem('reminders', id, Object.assign({}, cur, {done:true, doneAt:stamp})); } finally { sfxMute--; }
+      sfxMute++; try { putItem('reminders', id, Object.assign({}, cur, {done:true, doneAt:stamp, date:remDoneDate(cur)})); } finally { sfxMute--; }
       if (!remRepeats(cur)) remFadeLater(id, stamp);
-      if (remRepeats(cur)) toast('Done for ' + (cur.date === todayStr() || !cur.date ? 'today' : fmtDay(cur.date)) + '. It comes back ' + fmtDay(nextDate(cur)) + '.');
+      if (remRepeats(cur)) toast('Done for ' + (remDoneDate(cur) === todayStr() || !cur.date ? 'today' : fmtDay(cur.date)) + '. It comes back ' + fmtDay(nextDate(cur)) + '.');
     }, 220 + REM_CLOSE + 40);
     return;
   }
-  putItem('reminders', id, Object.assign({}, r, {done:true, doneAt:stamp}));
+  putItem('reminders', id, Object.assign({}, r, {done:true, doneAt:stamp, date:remDoneDate(r)}));
   if (!remRepeats(r)) remFadeLater(id, stamp);
-  if (r.repeat && r.repeat !== 'none') toast('Done for ' + (r.date === todayStr() || !r.date ? 'today' : fmtDay(r.date)) + '. It comes back ' + fmtDay(nextDate(r)) + '.');
+  if (r.repeat && r.repeat !== 'none') toast('Done for ' + (remDoneDate(r) === todayStr() || !r.date ? 'today' : fmtDay(r.date)) + '. It comes back ' + fmtDay(nextDate(r)) + '.');
 }
 /** Every upcoming time a reminder is due in the next two weeks (repeating ones included), soonest first. */
 function remUpcoming(limit){
@@ -3496,7 +3507,7 @@ function applyAiActions(out){
       } else if (type === 'complete_reminder') {
         const r = S.reminders[id0]; if (!r || r.done) return;
         remember('reminders', id0);
-        if (r.repeat && r.repeat !== 'none') { const n = nextDate(r); putItem('reminders', id0, Object.assign({}, r, {done:true, doneAt:Date.now()})); lines.push({icon:'check', text:'Done: ' + r.text, sub:'Comes back ' + fmtDay(n), action:'edit-rem', id:id0}); }
+        if (r.repeat && r.repeat !== 'none') { const n = nextDate(Object.assign({}, r, {date:remDoneDate(r)})); putItem('reminders', id0, Object.assign({}, r, {done:true, doneAt:Date.now(), date:remDoneDate(r)})); lines.push({icon:'check', text:'Done: ' + r.text, sub:'Comes back ' + fmtDay(n), action:'edit-rem', id:id0}); }
         else { putItem('reminders', id0, Object.assign({}, r, {done:true, doneAt:Date.now()})); lines.push({icon:'check', text:'Done: ' + r.text, sub:'Marked complete'}); }
       } else if (type === 'update_reminder') {
         const r = S.reminders[id0]; if (!r) return;
@@ -4593,7 +4604,7 @@ function onSecond(){
   const mk = d.getHours() * 60 + d.getMinutes();
   if (mk !== lastMin) {
     const first = lastMin < 0; lastMin = mk;
-    if (d.getMinutes() === 0 || first) remRoll();
+    remRoll();   // every minute: the phone keeps the app paused in the background, so an on-the-hour check was often missed
     const typing = document.activeElement && main.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
     if (!first && !typing && ['home','reminders','calendar','clock','alarm'].includes(ui.screen)) scheduleRender();
     if (nightOn) { nightShift = {x:Math.round(Math.random() * 24 - 12), y:Math.round(Math.random() * 24 - 12)}; renderNight(); }
@@ -5419,6 +5430,22 @@ document.addEventListener('change', e => {
   else if (t.dataset && t.dataset.set) { setSetting(t.dataset.set, t.value); }
 });
 document.addEventListener('focusin', e => { if (e.target && e.target.id === 'evEnd') evEndAuto = !e.target.value; });
+/* Phone keyboard: Android squeezes the page to fit above the keyboard, which carried the bottom buttons and the corner
+   buddy up with it. While the keyboard is up (page clearly shorter than usual + typing in a box), they're hidden instead,
+   so they stay where they were, behind the keyboard. */
+const KB = {tall:{}, on:false};
+function kbCheck(){
+  if (document.documentElement.classList.contains('is-desk')) return;
+  const w = innerWidth, h = innerHeight;
+  if (!KB.tall[w] || h > KB.tall[w]) KB.tall[w] = h;
+  const a = document.activeElement, typing = !!(a && (/^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(checkbox|radio|range|button|color|file)$/i.test(a.type || '') || a.isContentEditable));
+  const on = typing && h < KB.tall[w] - 120;
+  if (on !== KB.on) { KB.on = on; document.documentElement.classList.toggle('kb-open', on); }
+}
+addEventListener('resize', kbCheck);
+document.addEventListener('focusin', () => setTimeout(kbCheck, 0));
+document.addEventListener('focusout', () => setTimeout(kbCheck, 50));
+kbCheck();
 document.addEventListener('keydown', e => { if (e.key !== 'Escape' || alarmRing) return; if (!$('#sheet').hidden) closeSheet(); else if (nightOn) nightExit(); });
 document.addEventListener('visibilitychange', () => { syncWakeLock(); if (!document.hidden) { onSecond(); checkReminders(); } });
 
@@ -8882,7 +8909,8 @@ function bdayMigrate(){
     delItem('reminders', rid);
   });
 }
-setTimeout(remRoll, 5000); setTimeout(bdayMigrate, 6000); setTimeout(bdayMigrate, 30000);
+setTimeout(remRoll, 5000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { remRoll(); scheduleRender(); } });   // back in the app after 4 AM: yesterday's checks come off right away setTimeout(bdayMigrate, 6000); setTimeout(bdayMigrate, 30000);
 setTimeout(() => llRefocusAll(), 3000); setTimeout(() => llRefocusAll(), 25000);
 const h0 = (location.hash || '').slice(1);
 ui.screen = SCREENS.includes(h0) ? h0 : startScreen();
