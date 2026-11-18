@@ -51,7 +51,7 @@ html.desk-bar #updNotice{top:48px}
 #updNotice .un-x:hover{background:var(--surface-2)}
 .na-row small{display:block;font-weight:400;color:var(--ink-2);font-size:.78rem}
 </style>
-<script>window.JOEY_WEB_VERSION = 202611071234;</script>
+<script>window.JOEY_WEB_VERSION = 202611180239;</script>
 <script src="capacitor.js"></script>
 <script src="firebase-config.js"></script>
 <title>Joey's Multipurpose App</title>
@@ -866,6 +866,10 @@ button.wx-day:active{background:var(--surface-2)}
 #buddyPeek small{font-size:.75rem;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #buddyPeek.err .bp-t{color:var(--danger)}
 
+.dot.hol{width:auto;height:auto;background:none!important;color:#E0A100;display:inline-grid;place-items:center}
+.dot.hol .ic{width:9px;height:9px;stroke-width:2.4;fill:currentColor}
+.ev-time.hol-ic,.bd-row .hol-ic{color:#E0A100!important}.hol-ic .ic{fill:currentColor}
+.hu-hol{color:#E0A100;display:inline-grid}.hu-hol .ic{fill:currentColor}
 .dot.bday{width:auto;height:auto;background:none!important;color:#E0508F;display:inline-grid;place-items:center}
 .dot.bday .ic{width:9px;height:9px;stroke-width:2.4}
 .dot.work{width:auto;height:auto;background:none!important;color:var(--accent);display:inline-grid;place-items:center}
@@ -1044,7 +1048,12 @@ const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
 const parseYmd = s => { const a = String(s).split('-').map(Number); return new Date(a[0], a[1] - 1, a[2]); };
-const todayStr = () => ymd(new Date());
+/* Joey's day starts at 4 AM, not midnight (Joey: "I want this calendar to basically think a new day starts at 4"): from
+   midnight to 4 AM it's still the day that's ending — overdue, the 4 AM reset, Today on the calendar, counters all agree. */
+const DAY_START_H = 4;
+const dayOf = t => { const d = new Date(t == null ? Date.now() : t); if (d.getHours() < DAY_START_H) d.setDate(d.getDate() - 1); return ymd(d); };
+const todayStr = () => dayOf();
+const realToday = () => ymd(new Date());   // the calendar date itself (weather forecasts)
 const addDays = (s, n) => { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); };
 const clone = o => JSON.parse(JSON.stringify(o));
 const DAY = 864e5;
@@ -1055,6 +1064,7 @@ const IC = {
   chat:'<path d="M20 12.5a7.5 7.5 0 0 1-11.2 6.5L4 20l1.1-4.3A7.5 7.5 0 1 1 20 12.5z"/><path d="M9 11h6M9 14h4"/>',
   school:'<path d="M2.5 9.5 12 5l9.5 4.5L12 14z"/><path d="M6.5 11.6v4.1c1.6 1.5 3.5 2.2 5.5 2.2s3.9-.7 5.5-2.2v-4.1M21.5 9.5v5.2"/>',
   work:'<rect x="3.5" y="7.5" width="17" height="12" rx="2"/><path d="M9 7.5V5.6A1.6 1.6 0 0 1 10.6 4h2.8A1.6 1.6 0 0 1 15 5.6v1.9M3.5 12.5h17M11 12.5v1.5h2v-1.5"/>',
+  star:'<path d="M12 3.6l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/>',
   cake:'<path d="M4 20.5h16M5.5 20.5v-6.5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v6.5M5.5 15.5c1.6 1.1 3.2 1.1 4.8 0s3.2-1.1 4.8 0 2.4 1.1 3.4.4M12 12V8.5M12 4.2c.9.9 1.2 1.7.6 2.5-.3.4-.9.4-1.2 0-.6-.8-.3-1.6.6-2.5z"/>',
   home:'<path d="M3.5 10.5 12 3.5l8.5 7V20a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z"/>',
   calendar:'<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
@@ -1186,7 +1196,7 @@ function defaultSettings(){
     menuLayout:'tiles', menu:['calendar','reminders','notes','alarm','weather','clock','stopwatch','timer','settings'], tileInfo:true, showWidgets:true, startScreen:'home', aiBar:true, aiTier:'quick',
     showDock:true, tabs:['calendar','reminders','notes','clock'],
     hour24:false, showSeconds:true, showWeek:true, dateStyle:'long', weekStartMon:false, homeUpcoming:3, clocks:['Europe/London','Asia/Tokyo'],
-    eventLength:60, eventColor:'accent', calReminders:true, calLifelog:true, calWeather:true,
+    eventLength:60, eventColor:'accent', calReminders:true, calHolidays:true, calLifelog:true, calWeather:true,
     weatherOn:true, wxKey:'337606', wxName:'Pembroke Pines, FL', wxUnit:'imperial',
     remTime:'09:00', snooze:10, showDone:false,
     noteSort:'edited', noteColor:'none', notePreview:5, noteView:'grid',
@@ -1203,7 +1213,7 @@ function defaultSettings(){
   };
 }
 const DEF = defaultSettings();
-const BOOLS = ['alarmFade','aiBar','greeting','calm','tileInfo','showWidgets','showDock','hour24','showSeconds','showWeek','weekStartMon','calReminders','calLifelog','calWeather','weatherOn','showDone','hundredths','wakeLock','sound','vibrate','repeatAlert','confirmDelete'];
+const BOOLS = ['alarmFade','aiBar','greeting','calm','tileInfo','showWidgets','showDock','hour24','showSeconds','showWeek','weekStartMon','calReminders','calHolidays','calLifelog','calWeather','weatherOn','showDone','hundredths','wakeLock','sound','vibrate','repeatAlert','confirmDelete'];
 const ENUMS = {
   quietWork:['off','vibrate','silent'], quietClass:['off','vibrate','silent'],
   theme:['light','dark','system'], accent:ACCENTS.map(a => a.id), background:['white','lavender','mist'], textSize:['s','m','l','xl'], corners:['rounded','soft','square'],
@@ -1534,7 +1544,7 @@ function remMeta(r){
 }
 /* Checking off a reminder shows a check mark right where it is. The check stays until 4:00 AM the next day:
    then repeating reminders come back for their next day, and one-time ones move to Completed. */
-const REM_RESET_HOUR = 4;
+const REM_RESET_HOUR = DAY_START_H;
 function remBoundary(){ const d = new Date(); if (d.getHours() < REM_RESET_HOUR) d.setDate(d.getDate() - 1); d.setHours(REM_RESET_HOUR, 0, 0, 0); return d.getTime(); }
 // one-time reminders fade away 5 seconds after you check them (uncheck before then to keep them); repeating ones keep their check until 4 AM
 const REM_FADE_WAIT = 5000, REM_FADE_LEN = 1500;
@@ -1910,7 +1920,7 @@ function startScreen(){
 const now0 = new Date();
 const ui = {
   screen:'home', editHome:false, wxResults:null, aiText:'', capMode:'note', capText:'', capWhen:'none', noteQuery:'', remQuick:'',
-  calMonth:new Date(now0.getFullYear(), now0.getMonth(), 1), calSel:todayStr(), tmSet:5 * 6e4
+  calMonth:(d => new Date(d.getFullYear(), d.getMonth(), 1))(parseYmd(todayStr())), calSel:todayStr(), tmSet:5 * 6e4
 };
 const findW = id => S.settings.widgets.find(w => w.id === id);
 function capWhenOpts(){
@@ -2006,6 +2016,7 @@ function upcomingItems(n){
   });
   openRems().forEach(([id, r]) => { if (r.date) items.push({kind:'rem', id, title:r.text, date:r.date, time:r.time, ts:remDue(r), late:remStatus(r) === 'overdue'}); });
   Object.entries(S.birthdays || {}).forEach(([id, b]) => { if (!b || !b.month) return; const ds = bdayNext(b, t); if (ds > addDays(t, 30)) return; const a = bdayAge(b, ds); items.push({kind:'bday', id, title:bdayTitle(b) + (a > 0 ? ' (' + a + ')' : ''), date:ds, time:'', ts:parseYmd(ds).getTime()}); });
+  if (S.settings.calHolidays !== false) for (let i = 0; i <= 7; i++) { const ds = addDays(t, i); holidaysOn(ds).forEach(h => { if (!/\(observed\)/.test(h.name)) items.push({kind:'hol', id:ds, title:h.name, date:ds, time:'', ts:parseYmd(ds).getTime() + 1}); }); }
   return items.sort((a, b) => a.ts - b.ts).slice(0, n);
 }
 function shortWhen(date, time){
@@ -2017,7 +2028,7 @@ function upcomingHTML(){
   const n = S.settings.homeUpcoming; if (!n) return '';
   const list = upcomingItems(n);
   return '<div class="hero-up"><div class="hu-label">Coming up</div>' +
-    (list.length ? list.map(it => '<button class="hu" data-action="' + (it.kind === 'rem' ? 'edit-rem' : it.kind === 'bday' ? 'edit-bday' : 'edit-event') + '" data-id="' + it.id + '">' + (it.kind === 'rem' ? icon('bell') : it.kind === 'bday' ? calIcon('bday') : it.kind === 'work' || it.kind === 'class' ? calIcon(it.kind) : icon('calendar')) +
+    (list.length ? list.map(it => '<button class="hu" data-action="' + (it.kind === 'rem' ? 'edit-rem' : it.kind === 'bday' ? 'edit-bday' : it.kind === 'hol' ? 'hol-go' : 'edit-event') + '" data-id="' + it.id + '">' + (it.kind === 'rem' ? icon('bell') : it.kind === 'hol' ? '<span class="hu-hol">' + icon('star') + '</span>' : it.kind === 'bday' ? calIcon('bday') : it.kind === 'work' || it.kind === 'class' ? calIcon(it.kind) : icon('calendar')) +
         '<span class="hu-t">' + esc(it.title) + '</span><span class="hu-when">' + (it.late ? '<span class="hu-late">Late</span>' : '') + esc(shortWhen(it.date, it.time)) + '</span></button>').join('')
       : '<div class="hu-empty">Nothing coming up. New reminders and events show here.</div>') + '</div>';
 }
@@ -2276,7 +2287,7 @@ function untilText(ts){
   return out.join(' ');
 }
 function whenText(ts){
-  const ds = ymd(new Date(ts)), diff = Math.round((parseYmd(ds) - parseYmd(todayStr())) / DAY);
+  const ds = dayOf(ts), diff = Math.round((parseYmd(ds) - parseYmd(todayStr())) / DAY);
   const day = diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : diff < 7 ? DAY_FULL[new Date(ts).getDay()] : new Date(ts).toLocaleDateString('en-US', {month:'short', day:'numeric'});
   return day + ' at ' + fmtHM(hhmm(ts));
 }
@@ -3106,7 +3117,7 @@ function wxAgo(ts){
   const m = Math.round((Date.now() - ts) / 6e4);
   return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : 'at ' + new Date(ts).toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit', hourCycle:h24() ? 'h23' : 'h12'});
 }
-function wxToday(){ const d = weather.daily && weather.daily.dailyForecast; return d ? d.find(x => String(x.date || '').slice(0, 10) === todayStr()) || d[0] : null; }
+function wxToday(){ const d = weather.daily && weather.daily.dailyForecast; return d ? d.find(x => String(x.date || '').slice(0, 10) === realToday()) || d[0] : null; }
 function wxForDate(ds){ const d = weather.daily && weather.daily.dailyForecast; return d ? d.find(x => String(x.date || '').slice(0, 10) === ds) || null : null; }
 function wxCardHTML(){
   if (!S.settings.weatherOn) return '';
@@ -3136,7 +3147,7 @@ function wxForecastHTML(limit){
   }
   const all = weather.daily && weather.daily.dailyForecast;
   if (all && all.length) {
-    const days = limit ? all.slice(0, limit) : all, t0 = todayStr(), y = weather.daily.yesterday;
+    const days = limit ? all.slice(0, limit) : all, t0 = realToday(), y = weather.daily.yesterday;
     out += '<div class="sec-title"><span>' + (limit ? 'This week' : all.length + '-day forecast') + '</span></div><div class="card wx-days">' +
       (y && typeof y.hi === 'number' ? '<div class="wx-day past"><span class="wx-dn">Yesterday</span><span></span><span></span><span></span><span class="wx-temps"><b>' + deg(y.hi) + '</b><span>' + deg(y.lo) + '</span></span></div>' : '') +
       days.map(d => {
@@ -3153,7 +3164,7 @@ function wxForecastHTML(limit){
 }
 function wxDaySheet(ds){
   const all = (weather.daily && weather.daily.dailyForecast) || [], d = all.find(x => String(x.date || '').slice(0, 10) === ds); if (!d) return;
-  const day = d.day || {}, night = d.night || {}, x = day.extended || {}, t0 = todayStr();
+  const day = d.day || {}, night = d.night || {}, x = day.extended || {}, t0 = realToday();
   const rain = Math.max(day.rainProbabilityValue || 0, night.rainProbabilityValue || 0), metric = S.settings.wxUnit === 'metric';
   const amt = (x.rainValue || 0) + ((night.extended && night.extended.rainValue) || 0);
   const ts = wxNum(x.thunderstormProbability) || 0;
@@ -3405,7 +3416,9 @@ function aiContext(opts){
   return [
     'You are the assistant inside ' + (s.name ? s.name + '’s' : 'a') + ' personal organizer app. Turn the request into actions the app will run, and write one short reply.',
     // (the phone's own small brain fills in the time and dates itself when it answers: Brain.java)
-    opts.brain ? '{{NOW}}' : 'Right now it is ' + now.toLocaleDateString('en-US', {weekday:'long'}) + ' ' + t + ', ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ' (' + tz + ').',
+    opts.brain ? '{{NOW}}' : 'Right now it is ' + now.toLocaleDateString('en-US', {weekday:'long'}) + ' ' + realToday() + ', ' + pad(now.getHours()) + ':' + pad(now.getMinutes()) + ' (' + tz + ').',
+    who + '’s day starts at 4 AM, not midnight: between midnight and 4 AM it still counts as the day that’s ending (“today” = that day, “tonight” = now, “tomorrow” = the date that has just begun, after he sleeps).' +
+      (!opts.brain && t !== realToday() ? ' It is that time now: today counts as ' + parseYmd(t).toLocaleDateString('en-US', {weekday:'long'}) + ' ' + t + '.' : ''),
     opts.brain ? '{{DAYS}}' : 'Dates for the next two weeks: ' + days.join(', ') + '.',
     '',
     'Rules:',
@@ -3427,6 +3440,7 @@ function aiContext(opts){
     'Events from ' + from + ' to ' + to + ':', evs.join('\n') || '(none)',
     'Notes:', notes.join('\n') || '(none)',
     'Alarms:', alarmsTxt.join('\n') || '(none)',
+    'Holidays in the next 90 days (already on his calendar; don’t add them as events): ' + (function(){ const o = []; for (let i = 0; i <= 90; i++) { const ds = addDays(t, i); holidaysOn(ds).forEach(h => o.push(ds + ' ' + h.name)); } return o.join('; ') || 'none'; })(),
     'Birthdays:', Object.entries(S.birthdays || {}).map(([id, b]) => '[' + id + '] ' + clip(b.name, 40) + ' | ' + MONTH_NAMES[b.month - 1] + ' ' + b.day + (b.year ? ' | born ' + b.year : '') + ' | next ' + bdayNext(b, t)).join('\n') || '(none)',
     'Weather forecast (' + (S.settings.wxName || 'local') + '):', wxAiLines().join('\n') || '(not available)',
     'Phone quiet: during work ' + QUIET_NAMES[s.quietWork] + ', during classes ' + QUIET_NAMES[s.quietClass] + (quietNow() ? '; right now: ' + QUIET_NAMES[quietNow().mode] + ' until ' + new Date(quietNow().end).toTimeString().slice(0, 5) : '; right now: normal') +
@@ -4053,6 +4067,50 @@ function bdayDateIn(b, year){
   if (m === 2 && d === 29 && !((year % 4 === 0 && year % 100 !== 0) || year % 400 === 0)) d = 28;
   return year + '-' + pad(m) + '-' + pad(d);
 }
+/* ---- Holidays (US), worked out for any year — nothing to download. fed = federal: banks, government and mail closed. ---- */
+const HOL_CACHE = {};
+function holidaysYear(y){
+  if (HOL_CACHE[y]) return HOL_CACHE[y];
+  const out = {};
+  const put = (d, name, fed) => { if (d.getFullYear() !== y) return; const ds = ymd(d); (out[ds] = out[ds] || []).push({name, fed:!!fed}); };
+  const on = (m, d) => new Date(y, m - 1, d);
+  const nth = (m, wd, n) => { const d = on(m, 1); d.setDate(1 + (wd - d.getDay() + 7) % 7 + (n - 1) * 7); return d; };
+  const last = (m, wd) => { const d = new Date(y, m, 0); d.setDate(d.getDate() - (d.getDay() - wd + 7) % 7); return d; };
+  const plus = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+  // a federal holiday on a weekend is taken on the Friday before / Monday after
+  const fixed = (m, d, name) => { const x = on(m, d), wd = x.getDay(); put(x, name, true); if (wd === 6) put(plus(x, -1), name + ' (observed)', true); if (wd === 0) put(plus(x, 1), name + ' (observed)', true); };
+  if (new Date(y + 1, 0, 1).getDay() === 6) put(new Date(y, 11, 31), 'New Year’s Day (observed)', true);
+  fixed(1, 1, 'New Year’s Day');
+  put(nth(1, 1, 3), 'Martin Luther King Jr. Day', true);
+  put(on(2, 14), 'Valentine’s Day');
+  put(nth(2, 1, 3), 'Presidents’ Day', true);
+  put(nth(3, 0, 2), 'Daylight saving time starts (clocks go forward 1 hour)');
+  put(on(3, 17), 'St. Patrick’s Day');
+  { const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3),
+      h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+    put(on(Math.floor((h + l - 7 * m + 114) / 31), ((h + l - 7 * m + 114) % 31) + 1), 'Easter'); }
+  put(on(5, 5), 'Cinco de Mayo');
+  put(nth(5, 0, 2), 'Mother’s Day');
+  put(last(5, 1), 'Memorial Day', true);
+  put(nth(6, 0, 3), 'Father’s Day');
+  fixed(6, 19, 'Juneteenth');
+  fixed(7, 4, 'Independence Day');
+  put(nth(9, 1, 1), 'Labor Day', true);
+  put(nth(10, 1, 2), 'Columbus Day', true);
+  put(on(10, 31), 'Halloween');
+  put(nth(11, 0, 1), 'Daylight saving time ends (clocks go back 1 hour)');
+  if (y % 2 === 0) put(plus(nth(11, 1, 1), 1), 'Election Day');
+  fixed(11, 11, 'Veterans Day');
+  const tg = nth(11, 4, 4); put(tg, 'Thanksgiving', true); put(plus(tg, 1), 'Black Friday');
+  put(on(12, 24), 'Christmas Eve');
+  fixed(12, 25, 'Christmas');
+  put(on(12, 31), 'New Year’s Eve');
+  return HOL_CACHE[y] = out;
+}
+function holidaysOn(ds){ return S.settings.calHolidays === false || !ds ? [] : (holidaysYear(+ds.slice(0, 4))[ds] || []); }
+function holRowHTML(h, ds){
+  return '<button class="ev bd-row hol-row" data-action="cal-sel" data-date="' + ds + '"><span class="ev-bar" style="background:#E0A100"></span><span class="ev-time bd-ic hol-ic">' + icon('star') + '</span><span class="ev-main"><b>' + esc(h.name) + '</b><span class="muted">' + (h.fed ? 'Federal holiday · banks and mail are closed' : 'Holiday') + '</span></span></button>';
+}
 function bdaysOn(ds){ const y = +ds.slice(0, 4); return Object.entries(S.birthdays || {}).filter(([, b]) => b && b.month && bdayDateIn(b, y) === ds).sort((a, b) => String(a[1].name).localeCompare(String(b[1].name))); }
 function bdayNext(b, from){ const y = +from.slice(0, 4); let ds = bdayDateIn(b, y); if (ds < from) ds = bdayDateIn(b, y + 1); return ds; }
 function bdayAge(b, ds){ const yr = Number(b.year); return yr > 1800 ? +ds.slice(0, 4) - yr : 0; }
@@ -4140,13 +4198,13 @@ function calCellsHTML(m){
   for (let i = 0; i < cellsN; i++) {
     const d = new Date(y, mo, 1 - off + i), ds = ymd(d), out = d.getMonth() !== mo;
     const evs = evByDay[ds] || [], rc = remByDay[ds] || 0;
-    const bd = bdaysOn(ds).length;
+    const bd = bdaysOn(ds).length, hol = holidaysOn(ds);
     const wk = evs.some(isWork), cl = evs.some(isClass), other = evs.filter(e => evType(e) === 'event');
-    const dots = (bd ? '<i class="dot bday" aria-hidden="true">' + calIcon('bday') + '</i>' : '') + (wk ? '<i class="dot work" aria-hidden="true">' + calIcon('work') + '</i>' : '') +
+    const dots = (hol.length ? '<i class="dot hol" aria-hidden="true">' + icon('star') + '</i>' : '') + (bd ? '<i class="dot bday" aria-hidden="true">' + calIcon('bday') + '</i>' : '') + (wk ? '<i class="dot work" aria-hidden="true">' + calIcon('work') + '</i>' : '') +
       (cl ? '<i class="dot work cls" aria-hidden="true">' + calIcon('class') + '</i>' : '') +
-      other.slice(0, Math.max(1, 3 - (bd ? 1 : 0) - (wk ? 1 : 0) - (cl ? 1 : 0))).map(e => '<i class="dot" style="background:' + hueOf(e.color) + '"></i>').join('') + (rc ? '<i class="dot rem-dot"></i>' : '');
-    const label = d.toLocaleDateString('en-US', {weekday:'long', month:'long', day:'numeric'}) + (bd ? ', ' + bd + (bd > 1 ? ' birthdays' : ' birthday') : '') + (evs.length ? ', ' + evs.length + (evs.length > 1 ? ' events' : ' event') : '') + (rc ? ', ' + rc + (rc > 1 ? ' reminders' : ' reminder') : '');
-    cells += '<button class="day' + (out ? ' out' : '') + (ds === t ? ' today' : '') + (ds === ui.calSel ? ' sel' : '') + '" data-action="cal-sel" data-date="' + ds + '" aria-label="' + esc(label) + '" aria-pressed="' + (ds === ui.calSel) + '">' + llCellInner(ds, d.getDate()) + '<span class="dots">' + dots + '</span></button>';
+      other.slice(0, Math.max(1, 3 - (hol.length ? 1 : 0) - (bd ? 1 : 0) - (wk ? 1 : 0) - (cl ? 1 : 0))).map(e => '<i class="dot" style="background:' + hueOf(e.color) + '"></i>').join('') + (rc ? '<i class="dot rem-dot"></i>' : '');
+    const label = d.toLocaleDateString('en-US', {weekday:'long', month:'long', day:'numeric'}) + (hol.length ? ', ' + hol.map(h => h.name).join(', ') : '') + (bd ? ', ' + bd + (bd > 1 ? ' birthdays' : ' birthday') : '') + (evs.length ? ', ' + evs.length + (evs.length > 1 ? ' events' : ' event') : '') + (rc ? ', ' + rc + (rc > 1 ? ' reminders' : ' reminder') : '');
+    cells += '<button class="day' + (out ? ' out' : '') + (hol.some(h => h.fed) ? ' fed' : '') + (ds === t ? ' today' : '') + (ds === ui.calSel ? ' sel' : '') + '" data-action="cal-sel" data-date="' + ds + '" aria-label="' + esc(label) + '" aria-pressed="' + (ds === ui.calSel) + '">' + llCellInner(ds, d.getDate()) + '<span class="dots">' + dots + '</span></button>';
   }
   return cells;
 }
@@ -4155,8 +4213,8 @@ function calendarHTML(){
   const cells = calCellsHTML(m);
   const sel = ui.calSel, evs = eventsOn(sel);
   const rems = s.calReminders ? Object.entries(S.reminders).filter(e => e[1].date === sel).sort(remSort) : [];
-  const onThisMonth = y === new Date().getFullYear() && mo === new Date().getMonth();
-  let agenda = bdaysOn(sel).map(([id, b]) => '<button class="ev bd-row" data-action="edit-bday" data-id="' + id + '"><span class="ev-bar" style="background:' + HUES.berry + '"></span><span class="ev-time bd-ic">' + calIcon('bday') + '</span><span class="ev-main"><b>' + esc(bdayTitle(b)) + '</b><span class="muted">' + esc(bdaySub(b, sel)) + '</span></span></button>').join('');
+  const onThisMonth = y === parseYmd(t).getFullYear() && mo === parseYmd(t).getMonth();
+  let agenda = holidaysOn(sel).map(h => holRowHTML(h, sel)).join('') + bdaysOn(sel).map(([id, b]) => '<button class="ev bd-row" data-action="edit-bday" data-id="' + id + '"><span class="ev-bar" style="background:' + HUES.berry + '"></span><span class="ev-time bd-ic">' + calIcon('bday') + '</span><span class="ev-main"><b>' + esc(bdayTitle(b)) + '</b><span class="muted">' + esc(bdaySub(b, sel)) + '</span></span></button>').join('');
   agenda += evs.map(([id, e]) => '<button class="ev" data-action="edit-event" data-id="' + id + '"><span class="ev-bar" style="background:' + hueOf(e.color) + '"></span><span class="ev-time">' + (e.start ? fmtHM(e.start) + (e.end ? '<br><span class="muted">' + fmtHM(e.end) + '</span>' : '') : 'All day') + '</span><span class="ev-main"><b>' + (e.series ? '<span class="ev-rep" title="Repeats ' + esc(seriesText(e.series)) + '">' + icon('repeat') + '</span>' : '') + (evType(e) !== 'event' ? '<span class="wk-ic" aria-label="' + (isWork(e) ? 'Work' : 'Class') + '">' + calIcon(evType(e)) + '</span>' : '') + esc(e.title) + '</b>' + (e.note ? '<span class="muted">' + esc(e.note) + '</span>' : '') + '</span></button>').join('');
   agenda += rems.map(([id, r]) => '<div class="rrow' + (r.done ? ' done' : '') + ' ' + remStatus(r) + '"><button class="chk' + (r.done ? ' on' : '') + '" data-action="rem-toggle" data-id="' + id + '" aria-label="' + (r.done ? 'Mark not done' : 'Mark done') + '">' + (r.done ? icon('check') : '') + '</button><button class="rtext" data-action="edit-rem" data-id="' + id + '"><span class="rt">' + esc(r.text) + '</span><span class="rmeta">' + (r.time ? '<i class="due">' + fmtHM(r.time) + '</i>' : '<i>Reminder</i>') + '</span></button></div>').join('');
   return head((!onThisMonth || sel !== t) ? '<button class="link" data-action="cal-today">Back to today</button>' : esc(fmtDate(new Date())), 'Calendar',
@@ -4209,12 +4267,12 @@ function kindListHTML(kind){
 function quietListSheet(){
   const s = S.settings, now = Date.now(), wins = quietWindows().filter(w => w.end > now), cur = quietNow();
   const hm = ts => fmtHM(pad(new Date(ts).getHours()) + ':' + pad(new Date(ts).getMinutes()));
-  const dayOf = ts => { const ds = ymd(new Date(ts)); return ds === todayStr() ? 'Today' : ds === addDays(todayStr(), 1) ? 'Tomorrow' : new Date(ts).toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'}); };
-  const span = w => w.start <= now ? 'Now until ' + (ymd(new Date(w.end)) === todayStr() ? hm(w.end) : dayOf(w.end) + ' ' + hm(w.end)) : hm(w.start) + '–' + hm(w.end) + (ymd(new Date(w.end)) !== ymd(new Date(w.start)) ? ' next day' : '');
+  const dayLbl = ts => { const ds = dayOf(ts); return ds === todayStr() ? 'Today' : ds === addDays(todayStr(), 1) ? 'Tomorrow' : new Date(ts).toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'}); };
+  const span = w => w.start <= now ? 'Now until ' + (dayOf(w.end) === todayStr() ? hm(w.end) : dayLbl(w.end) + ' ' + hm(w.end)) : hm(w.start) + '–' + hm(w.end) + (ymd(new Date(w.end)) !== ymd(new Date(w.start)) ? ' next day' : '');
   const why = w => w.why === 'asked' ? 'You asked' : w.why;
   const mine = (s.quietWins || []);
   const rowFor = w => { const own = w.why === 'asked' && mine.find(x => x.from === w.start && x.until === w.end);
-    return '<div class="ev q-row q-' + w.mode + '"><span class="ev-bar"></span><span class="ev-time">' + esc(dayOf(Math.max(w.start, now))) + '<br><span class="muted">' + esc(span(w)) + '</span></span>' +
+    return '<div class="ev q-row q-' + w.mode + '"><span class="ev-bar"></span><span class="ev-time">' + esc(dayLbl(Math.max(w.start, now))) + '<br><span class="muted">' + esc(span(w)) + '</span></span>' +
       '<span class="ev-main"><b>' + icon(w.mode === 'normal' ? 'bell' : 'moon') + ' ' + QUIET_NAMES[w.mode] + '</b><span class="muted">' + esc(why(w)) + '</span></span>' +
       (own ? '<button type="button" class="btn sm" data-action="quiet-del" data-id="' + own.id + '" data-back="1">Cancel</button>' : '') + '</div>'; };
   openSheet('<div id="kindList" class="quiet-list">' + sheetHead('Quiet phone') +
@@ -4415,7 +4473,7 @@ function settingsHTML(){
     title('set-cal', 'Calendar') + '<div class="group">' +
       sel('eventLength', 'Default event length', [['15','15 min'],['30','30 min'],['45','45 min'],['60','1 hour'],['90','1.5 hours'],['120','2 hours']], 'Fills in the end time for you') +
       sel('eventColor', 'Default event color', colorOpts(false)) +
-      tgl('calReminders', 'Show reminders on the calendar') + tgl('calLifelog', 'Show lifelog on the calendar', 'Your first photo, or the face you picked, appears on each day') + tgl('calWeather', 'Show the forecast for upcoming days') + '</div>' +
+      tgl('calReminders', 'Show reminders on the calendar') + tgl('calHolidays', 'Show holidays on the calendar', 'US holidays, plus Mother’s Day, Halloween, clock changes and more') + tgl('calLifelog', 'Show lifelog on the calendar', 'Your first photo, or the face you picked, appears on each day') + tgl('calWeather', 'Show the forecast for upcoming days') + '</div>' +
 
     title('set-rem', 'Reminders') + '<div class="group">' +
       '<div class="srow"><label class="lbl" for="set-remTime">Alert time for all-day reminders' + sub('When a reminder has a date but no time') + '</label><input class="in" type="time" id="set-remTime" data-set="remTime" value="' + esc(s.remTime) + '"></div>' +
@@ -5049,10 +5107,11 @@ const A = {
   'ev-rday': t => { t.setAttribute('aria-pressed', String(t.getAttribute('aria-pressed') !== 'true')); const h = $('#evRDays'); if (h) h.value = [...t.parentNode.querySelectorAll('[aria-pressed="true"]')].map(b => b.dataset.v).join(','); },
   'del-event': t => { if (!arm(t, 'Tap again to delete')) return; delItem('events', t.dataset.id); closeSheet(true); toast('Event deleted'); },
   'ev-type': t => { const h = $('#evType'); if (!h) return; h.value = t.dataset.v; h.dataset.touched = '1'; t.parentNode.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', String(b === t))); },
+  'hol-go': t => { const d = parseYmd(t.dataset.id); ui.calSel = t.dataset.id; ui.calMonth = new Date(d.getFullYear(), d.getMonth(), 1); go('calendar'); },
   'cal-sel': t => { ui.calSel = t.dataset.date; const d = parseYmd(t.dataset.date); if (d.getMonth() !== ui.calMonth.getMonth() || d.getFullYear() !== ui.calMonth.getFullYear()) ui.calMonth = new Date(d.getFullYear(), d.getMonth(), 1); render(); },
   'cal-nav': t => {
     const m = ui.calMonth; ui.calMonth = new Date(m.getFullYear(), m.getMonth() + Number(t.dataset.d), 1);
-    const sel = parseYmd(ui.calSel), t0 = new Date(), cm = ui.calMonth;
+    const sel = parseYmd(ui.calSel), t0 = parseYmd(todayStr()), cm = ui.calMonth;
     const lastDay = new Date(cm.getFullYear(), cm.getMonth() + 1, 0).getDate();
     ui.calSel = (cm.getFullYear() === t0.getFullYear() && cm.getMonth() === t0.getMonth()) ? todayStr() : ymd(new Date(cm.getFullYear(), cm.getMonth(), Math.min(sel.getDate(), lastDay)));
     render();
@@ -5105,7 +5164,7 @@ const A = {
   'new-kind': t => eventSheet('', ui.calSel || todayStr(), t.dataset.kind),
   'edit-bday': t => bdaySheet(t.dataset.id),
   'del-bday': t => { if (!arm(t, 'Tap again to delete')) return; delItem('birthdays', t.dataset.id); closeSheet(true); toast('Birthday deleted'); render(); },
-  'cal-today': () => { const d = new Date(); ui.calMonth = new Date(d.getFullYear(), d.getMonth(), 1); ui.calSel = todayStr(); render(); },
+  'cal-today': () => { const d = parseYmd(todayStr()); ui.calMonth = new Date(d.getFullYear(), d.getMonth(), 1); ui.calSel = todayStr(); render(); },
   'pick-color': t => { const g = t.dataset.group; $('#' + g).value = t.dataset.v; $$('[data-group="' + g + '"]').forEach(b => b.setAttribute('aria-pressed', String(b === t))); },
   'toggle-pressed': t => t.setAttribute('aria-pressed', String(t.getAttribute('aria-pressed') !== 'true')),
   'sw-toggle': () => {
