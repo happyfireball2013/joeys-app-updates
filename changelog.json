@@ -1,6 +1,6 @@
 [
  {
-  "release": 217,
+  "release": 219,
   "date": "2026-11-29",
   "notes": "The weather widget now updates itself about every hour, the weather page shows dates next to each day, and changing a note's color plays that color's open sound.",
   "app": true
@@ -9,6 +9,12 @@
   "release": 218,
   "date": "2026-11-18",
   "notes": "A new day now starts at 4 AM instead of midnight (so things only go overdue and daily reminders only reset at 4 AM), and holidays show on the calendar.",
+  "app": false
+ },
+ {
+  "release": 217,
+  "date": "2026-11-07",
+  "notes": "Daily reminders now uncheck themselves at 4 AM and show today's date, and the bottom buttons stay put behind the keyboard instead of popping up over it.",
   "app": false
  },
  {
