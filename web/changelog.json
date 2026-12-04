@@ -1,5 +1,11 @@
 [
  {
+  "release": 221,
+  "date": "2026-12-04",
+  "notes": "Today, Tomorrow and Yesterday now always show the date too (like \"Today, Dec 4\"), in the app and on the home screen widgets.",
+  "app": false
+ },
+ {
   "release": 220,
   "date": "2026-12-04",
   "notes": "Alarms set to Once now ring only once, and the Once / Weekdays / Weekends / Every day buttons light up to show which one you picked.",

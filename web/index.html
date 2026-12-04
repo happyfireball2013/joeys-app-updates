@@ -51,7 +51,7 @@ html.desk-bar #updNotice{top:48px}
 #updNotice .un-x:hover{background:var(--surface-2)}
 .na-row small{display:block;font-weight:400;color:var(--ink-2);font-size:.78rem}
 </style>
-<script>window.JOEY_WEB_VERSION = 202612041129;</script>
+<script>window.JOEY_WEB_VERSION = 202612041137;</script>
 <script src="capacitor.js"></script>
 <script src="firebase-config.js"></script>
 <title>Joey's Multipurpose App</title>
@@ -1440,7 +1440,7 @@ function tzDiff(d, tz){
     const dd = Math.floor(wall / DAY) - Math.floor(local / DAY);
     const day = dd > 0 ? 'Tomorrow' : dd < 0 ? 'Yesterday' : 'Today';
     const a = Math.abs(h); const n = Number.isInteger(a) ? a : a.toFixed(1).replace(/\.0$/, '');
-    return day + ' · ' + (h === 0 ? 'same time' : (h > 0 ? '+' : '−') + n + (a === 1 ? ' hr' : ' hrs'));
+    return day + ', ' + new Date(wall).toLocaleDateString('en-US', {month:'short', day:'numeric', timeZone:'UTC'}) + ' · ' + (h === 0 ? 'same time' : (h > 0 ? '+' : '−') + n + (a === 1 ? ' hr' : ' hrs'));
   } catch (e) { return ''; }
 }
 function fmtHM(t){
@@ -1448,10 +1448,12 @@ function fmtHM(t){
   const [h, m] = t.split(':').map(Number);
   return h24() ? pad(h) + ':' + pad(m) : (h % 12 || 12) + ':' + pad(m) + ' ' + (h < 12 ? 'AM' : 'PM');
 }
+/* "Today", "Tomorrow", "Yesterday" (and weekday names) always come with the date (Joey: "today, dec 4"). */
+function mdText(s){ const d = parseYmd(s), o = {month:'short', day:'numeric'}; if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric'; return d.toLocaleDateString('en-US', o); }
+function relDayWord(s){ const t = todayStr(); return s === t ? 'Today' : s === addDays(t, 1) ? 'Tomorrow' : s === addDays(t, -1) ? 'Yesterday' : ''; }
 function fmtDay(s){
   if (!s) return '';
-  const t = todayStr();
-  if (s === t) return 'Today'; if (s === addDays(t, 1)) return 'Tomorrow'; if (s === addDays(t, -1)) return 'Yesterday';
+  const rw = relDayWord(s); if (rw) return rw + ', ' + mdText(s);
   const d = parseYmd(s); const o = {weekday:'short', month:'short', day:'numeric'};
   if (d.getFullYear() !== new Date().getFullYear()) o.year = 'numeric';
   return d.toLocaleDateString('en-US', o);
@@ -1664,13 +1666,13 @@ function toggleRem(id){
       const cur = S.reminders[id]; if (!cur || cur.done) return;
       sfxMute++; try { putItem('reminders', id, Object.assign({}, cur, {done:true, doneAt:stamp, date:remDoneDate(cur)})); } finally { sfxMute--; }
       if (!remRepeats(cur)) remFadeLater(id, stamp);
-      if (remRepeats(cur)) toast('Done for ' + (remDoneDate(cur) === todayStr() || !cur.date ? 'today' : fmtDay(cur.date)) + '. It comes back ' + fmtDay(nextDate(cur)) + '.');
+      if (remRepeats(cur)) toast('Done for ' + (remDoneDate(cur) === todayStr() || !cur.date ? 'today, ' + mdText(todayStr()) : fmtDay(cur.date)) + '. It comes back ' + fmtDay(nextDate(cur)) + '.');
     }, 220 + REM_CLOSE + 40);
     return;
   }
   putItem('reminders', id, Object.assign({}, r, {done:true, doneAt:stamp, date:remDoneDate(r)}));
   if (!remRepeats(r)) remFadeLater(id, stamp);
-  if (r.repeat && r.repeat !== 'none') toast('Done for ' + (remDoneDate(r) === todayStr() || !r.date ? 'today' : fmtDay(r.date)) + '. It comes back ' + fmtDay(nextDate(r)) + '.');
+  if (r.repeat && r.repeat !== 'none') toast('Done for ' + (remDoneDate(r) === todayStr() || !r.date ? 'today, ' + mdText(todayStr()) : fmtDay(r.date)) + '. It comes back ' + fmtDay(nextDate(r)) + '.');
 }
 /** Every upcoming time a reminder is due in the next two weeks (repeating ones included), soonest first. */
 function remUpcoming(limit){
@@ -2023,8 +2025,8 @@ function upcomingItems(n){
 }
 function shortWhen(date, time){
   const diff = Math.round((parseYmd(date) - parseYmd(todayStr())) / DAY), d = parseYmd(date);
-  const day = diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : diff === -1 ? 'Yesterday' : (diff > 1 && diff < 7) ? d.toLocaleDateString('en-US', {weekday:'short'}) : d.toLocaleDateString('en-US', {month:'short', day:'numeric'});
-  return day + (time ? ' ' + fmtHM(time) : '');
+  const day = diff === 0 ? 'Today, ' + mdText(date) : diff === 1 ? 'Tomorrow, ' + mdText(date) : diff === -1 ? 'Yesterday, ' + mdText(date) : (diff > 1 && diff < 7) ? d.toLocaleDateString('en-US', {weekday:'short'}) + ', ' + mdText(date) : mdText(date);
+  return day + (time ? ' · ' + fmtHM(time) : '');
 }
 function upcomingHTML(){
   const n = S.settings.homeUpcoming; if (!n) return '';
@@ -2290,7 +2292,8 @@ function untilText(ts){
 }
 function whenText(ts){
   const ds = dayOf(ts), diff = Math.round((parseYmd(ds) - parseYmd(todayStr())) / DAY);
-  const day = diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : diff < 7 ? DAY_FULL[new Date(ts).getDay()] : new Date(ts).toLocaleDateString('en-US', {month:'short', day:'numeric'});
+  const md = new Date(ts).toLocaleDateString('en-US', {month:'short', day:'numeric'});
+  const day = diff === 0 ? 'today, ' + md : diff === 1 ? 'tomorrow, ' + md : diff === -1 ? 'yesterday, ' + md : diff > 1 && diff < 7 ? DAY_FULL[new Date(ts).getDay()] + ', ' + md : md;
   return day + ' at ' + fmtHM(hhmm(ts));
 }
 /* A "once" alarm gets the exact date it will ring on (Joey: once alarms rang every day). The phone's alarm keeper treats an
@@ -3191,7 +3194,7 @@ function wxDaySheet(ds){
   const amt = (x.rainValue || 0) + ((night.extended && night.extended.rainValue) || 0);
   const ts = wxNum(x.thunderstormProbability) || 0;
   const stat = (label, val) => val ? '<div class="wx-stat"><span>' + label + '</span><b>' + esc(String(val)) + '</b></div>' : '';
-  const title = ds === t0 ? 'Today' : ds === addDays(t0, 1) ? 'Tomorrow' : parseYmd(ds).toLocaleDateString('en-US', {weekday:'long'});
+  const title = (ds === t0 ? 'Today' : ds === addDays(t0, 1) ? 'Tomorrow' : parseYmd(ds).toLocaleDateString('en-US', {weekday:'long'})) + ', ' + mdText(ds);
   let hrs = ((weather.daily.dayHours || {})[ds] || []).slice();
   if (ds === t0) { const h = new Date().getHours(); hrs = hrs.filter(x => x.hr >= h); }
   openSheet(sheetHead(esc(title) + ' · ' + esc(parseYmd(ds).toLocaleDateString('en-US', {month:'long', day:'numeric'}))) +
@@ -4257,7 +4260,7 @@ function bdayUpcomingHTML(){
     list.map(([id, b, ds]) => '<button class="ev bd-row" data-action="edit-bday" data-id="' + id + '"><span class="ev-bar" style="background:' + HUES.berry + '"></span><span class="ev-time bd-ic">' + calIcon('bday') + '</span><span class="ev-main"><b>' + esc(bdayTitle(b)) + '</b><span class="muted">' + esc(shortWhen(ds, '') + (bdayAge(b, ds) > 0 ? ' · turns ' + bdayAge(b, ds) : '')) + '</span></span></button>').join('') + '</div>';
 }
 /* Lists behind the Birthdays / Work / Classes buttons: everything coming up, soonest first, with an Add button. */
-function daysAway(ds){ const n = Math.round((parseYmd(ds) - parseYmd(todayStr())) / DAY); return n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : 'In ' + n + ' days'; }
+function daysAway(ds, withDate){ const n = Math.round((parseYmd(ds) - parseYmd(todayStr())) / DAY); return (n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : 'In ' + n + ' days') + (withDate ? ', ' + mdText(ds) : ''); }
 function bdayListSheet(){
   const t = todayStr(), list = Object.entries(S.birthdays || {}).filter(([, b]) => b && b.month).map(([id, b]) => [id, b, bdayNext(b, t)]).sort((a, b) => a[2].localeCompare(b[2]) || bdayTitle(a[1]).localeCompare(bdayTitle(b[1])));
   openSheet('<div id="kindList">' + sheetHead('Birthdays') +
@@ -4282,14 +4285,14 @@ function kindListHTML(kind){
   return ('<div id="kindList">' + sheetHead(name) + quiet +
     '<div class="row-btns kind-add"><span class="muted">' + list.length + ' coming up · soonest first</span><span class="grow"></span><button type="button" class="btn sm accent" data-action="new-kind" data-kind="' + kind + '">' + icon('plus') + 'Add ' + one + '</button></div>' +
     (list.length ? '<div class="card">' + list.map(([id, e]) => '<button class="ev" data-action="edit-event" data-id="' + id + '"><span class="ev-bar" style="background:' + hueOf(e.color) + '"></span><span class="ev-time">' + esc(when(e)) + '<br><span class="muted">' + (e.start ? fmtHM(e.start) + (e.end ? '–' + fmtHM(e.end) : '') : 'All day') + '</span></span>' +
-      '<span class="ev-main"><b><span class="wk-ic">' + calIcon(kind) + '</span>' + esc(e.title) + '</b><span class="muted">' + esc(daysAway(e.date) + (e.note ? ' · ' + e.note : '')) + '</span></span></button>').join('') + '</div>'
+      '<span class="ev-main"><b><span class="wk-ic">' + calIcon(kind) + '</span>' + esc(e.title) + '</b><span class="muted">' + esc(daysAway(e.date, true) + (e.note ? ' · ' + e.note : '')) + '</span></span></button>').join('') + '</div>'
       : '<div class="trash-none"><b>No ' + (kind === 'work' ? 'shifts' : 'classes') + ' coming up</b>' + (kind === 'work' ? 'Add one here, or send your buddy a picture of your schedule.' : 'Add one here. Pick “Class” as the type on any event to show it here.') + '</div>') + '</div>');
 }
 // When the phone is set to mute / vibrate: right now, then every upcoming quiet time, soonest first
 function quietListSheet(){
   const s = S.settings, now = Date.now(), wins = quietWindows().filter(w => w.end > now), cur = quietNow();
   const hm = ts => fmtHM(pad(new Date(ts).getHours()) + ':' + pad(new Date(ts).getMinutes()));
-  const dayLbl = ts => { const ds = dayOf(ts); return ds === todayStr() ? 'Today' : ds === addDays(todayStr(), 1) ? 'Tomorrow' : new Date(ts).toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'}); };
+  const dayLbl = ts => { const ds = dayOf(ts); return relDayWord(ds) ? relDayWord(ds) + ', ' + mdText(ds) : new Date(ts).toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'}); };
   const span = w => w.start <= now ? 'Now until ' + (dayOf(w.end) === todayStr() ? hm(w.end) : dayLbl(w.end) + ' ' + hm(w.end)) : hm(w.start) + '–' + hm(w.end) + (ymd(new Date(w.end)) !== ymd(new Date(w.start)) ? ' next day' : '');
   const why = w => w.why === 'asked' ? 'You asked' : w.why;
   const mine = (s.quietWins || []);
@@ -4328,7 +4331,7 @@ function remindersHTML(){
   const row = ([id, r], grp) => '<div class="rrow ' + remStatus(r) + fin('r:' + grp + ':' + id) + (remLeaving.has(id) || remArrive.has(id) ? ' fading gone' : '') + (r.done ? ' done' : '') + (r.done && !remRepeats(r) && Date.now() - (r.doneAt || 0) >= REM_FADE_WAIT && remShowStatus(r) !== 'done' ? ' fading' : '') + '" data-rid="' + id + '"><button class="chk' + (r.done ? ' on' : '') + '" data-action="rem-toggle" data-id="' + id + '" aria-label="' + (r.done ? 'Mark not done' : 'Mark done') + '">' + (r.done ? icon('check') : '') + '</button><button class="rtext" data-action="edit-rem" data-id="' + id + '"><span class="rt">' + esc(r.text) + '</span>' + (remMeta(r) ? '<span class="rmeta">' + remMeta(r) + '</span>' : '') + '</button></div>';
   const block = (key, title, cls) => groups[key].length ? '<div class="sec-title' + (cls ? ' ' + cls : '') + fin('g:' + key) + '"><span>' + title + '</span><span>' + groups[key].length + '</span></div><div class="card' + fin('c:' + key) + '">' + groups[key].map(e => row(e, key)).join('') + '</div>' : '';
   const open = all.filter(e => !e[1].done).length, showDone = S.settings.showDone;
-  let body = block('overdue', 'Overdue', 'danger') + block('today', 'Today') + block('upcoming', 'Upcoming') + block('someday', 'No date');
+  let body = block('overdue', 'Overdue', 'danger') + block('today', 'Today, ' + mdText(todayStr())) + block('upcoming', 'Upcoming') + block('someday', 'No date');
   if (!open) body += '<div class="empty' + fin('empty') + '"><b>' + (groups.done.length ? 'All done' : 'No reminders yet') + '</b>Type one above, or tap + to set a date, time and repeat.</div>';
   if (groups.done.length) {
     body += '<div class="sec-title' + fin('bar') + '"><button class="link" data-action="toggle-done">' + (showDone ? 'Hide' : 'Show') + ' completed (' + groups.done.length + ')</button>' + (showDone ? '<button class="link" data-action="clear-done">Clear completed</button>' : '') + '</div>';
@@ -4549,7 +4552,7 @@ function settingsHTML(){
         if (phone && wantMute && quietCanMute === false) h += '<div class="srow"><span class="lbl">Allow muting' + sub('Muting needs “Do Not Disturb access” for this app. Until then it vibrates instead.') + '</span><button class="btn sm accent" data-action="quiet-allow">Allow</button></div>';
         if (!phone) h += '<div class="srow"><span class="lbl muted" style="font-weight:500">Your phone does the muting. These settings sync to it.</span></div>';
         const wins = (s.quietWins || []).filter(w => w.until > Date.now()).sort((a, b) => a.from - b.from);
-        const fmt = ts => { const d = new Date(ts), ds = ymd(d); return (ds === todayStr() ? 'Today' : ds === addDays(todayStr(), 1) ? 'Tomorrow' : d.toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'})) + ' ' + fmtHM(pad(d.getHours()) + ':' + pad(d.getMinutes())); };
+        const fmt = ts => { const d = new Date(ts), ds = ymd(d); return (relDayWord(ds) ? relDayWord(ds) + ', ' + mdText(ds) : d.toLocaleDateString('en-US', {weekday:'short', month:'short', day:'numeric'})) + ' ' + fmtHM(pad(d.getHours()) + ':' + pad(d.getMinutes())); };
         h += wins.map(w => '<div class="srow"><span class="lbl">' + QUIET_NAMES[w.mode] + sub((w.from <= Date.now() ? 'Now' : fmt(w.from)) + ' until ' + fmt(w.until)) + '</span><button class="btn sm" data-action="quiet-del" data-id="' + w.id + '">Cancel</button></div>').join('');
         h += '<div class="srow"><span class="lbl muted" style="font-weight:500">Tip: tell your buddy “mute my phone until 5” or “unmute my phone”.</span></div>';
         return h;
@@ -4927,7 +4930,7 @@ function remSheet(id, date){
 }
 function remTrashSheet(){
   const items = Object.entries(S.remTrash || {}).sort((a, b) => (b[1].deletedAt || 0) - (a[1].deletedAt || 0));
-  const day = ts => { if (!ts) return ''; const d = new Date(ts), t = todayStr(), ds = ymd(d); return (ds === t ? 'Today' : ds === addDays(t, -1) ? 'Yesterday' : d.toLocaleDateString('en-US', {month:'short', day:'numeric'})) + ', ' + fmtHM(pad(d.getHours()) + ':' + pad(d.getMinutes())); };
+  const day = ts => { if (!ts) return ''; const d = new Date(ts), t = todayStr(), ds = ymd(d); return (relDayWord(ds) ? relDayWord(ds) + ', ' + mdText(ds) : d.toLocaleDateString('en-US', {month:'short', day:'numeric'})) + ', ' + fmtHM(pad(d.getHours()) + ':' + pad(d.getMinutes())); };
   const row = ([id, r]) => '<div class="trash-row"><span class="tt"><b>' + esc(r.text || 'Untitled') + '</b><small>Deleted ' + day(r.deletedAt) + (remMeta(r) ? ' · ' + remMeta(r) : '') + (r.done ? ' · was done' : '') + '</small></span>' +
     '<button type="button" class="btn sm" data-action="rem-restore" data-id="' + id + '">' + icon('undo') + 'Restore</button>' +
     '<button type="button" class="btn sm danger" data-action="rem-purge" data-id="' + id + '" aria-label="Delete for good">' + icon('trash') + '</button></div>';
@@ -6227,7 +6230,7 @@ function budMsgHTML(m, last){
 function buddyBodyHTML(){
   if (aiState !== 'ready') return '<p>I can’t talk yet. The AI assistant isn’t set up on this device. <button class="link" data-action="buddy-setup">Set it up</button></p>';
   const log = budLog(), old = log.filter(m => m.ts < budSessionAt), now = log.filter(m => m.ts >= budSessionAt);
-  const day = ts => { const d = new Date(ts), ds = ymd(d); return ds === todayStr() ? 'Today' : ds === addDays(todayStr(), -1) ? 'Yesterday' : d.toLocaleDateString('en-US', {month:'short', day:'numeric'}); };
+  const day = ts => { const d = new Date(ts), ds = ymd(d); return relDayWord(ds) ? relDayWord(ds) + ', ' + mdText(ds) : d.toLocaleDateString('en-US', {month:'short', day:'numeric'}); };
   let h = '<div class="bm-top">' + (old.length ? '<button type="button" class="bm-logbtn" data-action="buddy-log" aria-pressed="' + budLogOpen + '" aria-label="' + (budLogOpen ? 'Hide' : 'Show') + ' earlier messages" title="Earlier messages">' + icon('chat') + '<i>' + Math.min(99, old.length) + '</i></button>' : '') +
     (budLogOpen && log.length ? '<button class="link" data-action="buddy-clear">Clear chat</button>' : '') + '</div>', lastDay = '';
   if (budLogOpen) old.forEach(m => { const dd = day(m.ts); if (dd !== lastDay) { h += '<div class="bm-day">' + dd + '</div>'; lastDay = dd; } h += budMsgHTML(m, false); });
@@ -8632,7 +8635,7 @@ const EXIT_WHY = {1:['It closed itself', 0], 2:['Stopped by the system', 1], 3:[
   10:['You closed it (or it was force stopped)', 0], 11:['You stopped it', 0], 12:['Closed because something it needs stopped', 1], 13:['Closed by the system', 0], 14:['Paused by the system', 0],
   15:['Closed because the app was switched off', 0], 16:['Closed for an app update', 0], 0:['Closed (reason unknown)', 0]};
 let crashText = '';
-function crashWhen(t){ const d = new Date(t); return (ymd(d) === todayStr() ? 'Today' : ymd(d) === addDays(todayStr(), -1) ? 'Yesterday' : d.toLocaleDateString('en-US', {month:'short', day:'numeric'})) + ' ' + fmtHM(pad(d.getHours()) + ':' + pad(d.getMinutes())); }
+function crashWhen(t){ const d = new Date(t); return (relDayWord(ymd(d)) ? relDayWord(ymd(d)) + ', ' + mdText(ymd(d)) : d.toLocaleDateString('en-US', {month:'short', day:'numeric'})) + ' ' + fmtHM(pad(d.getHours()) + ':' + pad(d.getMinutes())); }
 async function crashOpen(){
   openSheet('<div id="crashSheet">' + sheetHead('Crash log') + '<p class="muted">Loading…</p></div>');
   let nat = null; try { if (NATIVE && JA && JA.crashLog) nat = await JA.crashLog(); } catch (e) {}
