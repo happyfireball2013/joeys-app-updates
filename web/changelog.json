@@ -1,5 +1,11 @@
 [
  {
+  "release": 222,
+  "date": "2026-12-04",
+  "notes": "The home screen widgets now show the date next to Today and Tomorrow too, and their days start at 4 AM like the app.",
+  "app": true
+ },
+ {
   "release": 221,
   "date": "2026-12-04",
   "notes": "Today, Tomorrow and Yesterday now always show the date too (like \"Today, Dec 4\"), in the app and on the home screen widgets.",

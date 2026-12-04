@@ -36,12 +36,12 @@
  "needApk": 29,
  "needExe": 29,
  "apk": {
-  "code": 217,
-  "url": "https://raw.githubusercontent.com/happyfireball2013/joeys-app-updates/main/JoeysApp.apk?v=217"
+  "code": 218,
+  "url": "https://raw.githubusercontent.com/happyfireball2013/joeys-app-updates/main/JoeysApp.apk?v=218"
  },
  "exe": {
   "code": 36,
   "url": "https://raw.githubusercontent.com/happyfireball2013/joeys-app-updates/main/JoeysApp-Setup.exe"
  },
- "notes": "Today, Tomorrow and Yesterday now always show the date too (like \"Today, Dec 4\"), in the app and on the home screen widgets."
+ "notes": "The home screen widgets now show the date next to Today and Tomorrow too, and their days start at 4 AM like the app."
 }
