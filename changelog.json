@@ -1,5 +1,11 @@
 [
  {
+  "release": 220,
+  "date": "2026-12-04",
+  "notes": "Alarms set to Once now ring only once, and the Once / Weekdays / Weekends / Every day buttons light up to show which one you picked.",
+  "app": false
+ },
+ {
   "release": 219,
   "date": "2026-11-29",
   "notes": "The weather widget now updates itself about every hour, the weather page shows dates next to each day, and changing a note's color plays that color's open sound.",

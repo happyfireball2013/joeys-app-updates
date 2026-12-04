@@ -51,7 +51,7 @@ html.desk-bar #updNotice{top:48px}
 #updNotice .un-x:hover{background:var(--surface-2)}
 .na-row small{display:block;font-weight:400;color:var(--ink-2);font-size:.78rem}
 </style>
-<script>window.JOEY_WEB_VERSION = 202611291909;</script>
+<script>window.JOEY_WEB_VERSION = 202612041129;</script>
 <script src="capacitor.js"></script>
 <script src="firebase-config.js"></script>
 <title>Joey's Multipurpose App</title>
@@ -1347,6 +1347,7 @@ function undoLast(){
   toast('Undid the last ' + what + ' change.');
 }
 function putItem(coll, id, obj){
+  if (coll === 'alarms') obj = alarmArm(obj);
   const prev = S[coll] && S[coll][id];
   undoNote(coll, id, prev);
   S[coll] = Object.assign({}, S[coll], {[id]: obj});
@@ -2292,9 +2293,27 @@ function whenText(ts){
   const day = diff === 0 ? 'today' : diff === 1 ? 'tomorrow' : diff < 7 ? DAY_FULL[new Date(ts).getDay()] : new Date(ts).toLocaleDateString('en-US', {month:'short', day:'numeric'});
   return day + ' at ' + fmtHM(hhmm(ts));
 }
+/* A "once" alarm gets the exact date it will ring on (Joey: once alarms rang every day). The phone's alarm keeper treats an
+   alarm with no days and no date as "the next time it's 7:00", so whenever the app re-sent it switched on (a fresh start, the PC's
+   copy through sync) it rang again the next day. With its date set, it can only ring that one day. */
+function alarmArm(a){
+  if (!a || typeof a !== 'object' || !/^\d{2}:\d{2}$/.test(a.time || '')) return a;
+  if (alarmDays(a).length) { if (a.onceAuto) { a = Object.assign({}, a, {date:''}); delete a.onceAuto; } return a; }
+  if (a.enabled && (!a.date || occAt(a.date, a.time) <= Date.now())) { const nx = nextOcc({time:a.time}); if (nx) a = Object.assign({}, a, {date:ymd(new Date(nx)), onceAuto:true}); }
+  return a;
+}
+/** Once alarms switched on before this fix get their date; ones whose day has passed (they already rang) switch off. */
+function alarmTidy(){
+  const now = Date.now();
+  Object.entries(S.alarms || {}).forEach(([id, a]) => {
+    if (!a || !a.enabled || alarmDays(a).length || !/^\d{2}:\d{2}$/.test(a.time || '')) return;
+    if (!a.date) putItem('alarms', id, a);
+    else if (a.onceAuto && occAt(a.date, a.time) < now - 36e5 && !(alarmRing && alarmRing.id === id)) putItem('alarms', id, Object.assign({}, a, {enabled:false}));
+  });
+}
 function repeatText(a){
   const days = alarmDays(a).slice().sort();
-  if (!days.length) return a.date ? fmtDay(a.date) : 'Once';
+  if (!days.length) return a.date && !a.onceAuto ? fmtDay(a.date) : 'Once';
   if (days.length === 7) return 'Every day';
   if (days.join() === '1,2,3,4,5') return 'Weekdays';
   if (days.join() === '0,6') return 'Weekends';
@@ -2664,7 +2683,7 @@ function alarmSheet(id){
     '<label class="fld"><span>Label</span><input class="in" id="alLabel" value="' + esc(a.label || '') + '" placeholder="Wake up, gym, class…" maxlength="60"></label>' +
     '<div class="fld"><span>Repeat</span><input type="hidden" id="alDays" value="' + days.join(',') + '"><div class="days">' +
       order.map(d => '<button type="button" data-action="al-day" data-d="' + d + '" aria-pressed="' + days.includes(d) + '" aria-label="' + DAY_FULL[d] + '">' + DAY_FULL[d][0] + '</button>').join('') + '</div>' +
-      '<div class="chips">' + [['','Once'],['1,2,3,4,5','Weekdays'],['0,6','Weekends'],['0,1,2,3,4,5,6','Every day']].map(([v, t]) => '<button type="button" class="chip" data-action="al-days" data-v="' + v + '">' + t + '</button>').join('') + '</div></div>' +
+      '<div class="chips">' + [['','Once'],['1,2,3,4,5','Weekdays'],['0,6','Weekends'],['0,1,2,3,4,5,6','Every day']].map(([v, t]) => '<button type="button" class="chip" data-action="al-days" data-v="' + v + '" aria-pressed="' + (v === days.slice().sort().join(',')) + '">' + t + '</button>').join('') + '</div></div>' +
     '<div class="fld"><span>Sound</span><input type="hidden" id="alSound" value="' + esc(snd) + '"><div class="snd-list" id="alSoundList">' + soundListHTML(snd) + '</div>' +
       '<div class="row-btns"><button type="button" class="btn sm" data-action="al-preview" id="alPreviewBtn">' + icon(previewing ? 'stop' : 'play') + (previewing ? 'Stop' : 'Preview') + '</button></div></div>' +
     '<label class="fld"><span>Snooze</span><select class="in" id="alSnooze">' + [5,9,10,15,20].map(n => '<option value="' + n + '"' + (Number(a.snooze || s.alarmSnooze) === n ? ' selected' : '') + '>' + n + ' minutes</option>').join('') + '</select></label>' +
@@ -2681,6 +2700,8 @@ function updateAlarmHint(){
 function setSheetDays(days){
   $('#alDays').value = days.join(',');
   $$('.days button').forEach(b => b.setAttribute('aria-pressed', String(days.includes(Number(b.dataset.d)))));
+  const key = days.slice().sort().join(',');
+  $$('[data-action="al-days"]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === key)));
   updateAlarmHint();
 }
 
@@ -4663,6 +4684,7 @@ function onSecond(){
   const mk = d.getHours() * 60 + d.getMinutes();
   if (mk !== lastMin) {
     const first = lastMin < 0; lastMin = mk;
+    try { alarmTidy(); } catch (e) {}
     remRoll();   // every minute: the phone keeps the app paused in the background, so an on-the-hour check was often missed
     const typing = document.activeElement && main.contains(document.activeElement) && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
     if (!first && !typing && ['home','reminders','calendar','clock','alarm'].includes(ui.screen)) scheduleRender();
@@ -7099,8 +7121,10 @@ function nativeAlarmList(){
       sound:a.sound || S.settings.alarmSound, vibrate:a.vibrate !== false, snooze:Number(a.snooze) || S.settings.alarmSnooze, fade:a.fade === true, ring:Number(a.ring) || 0};
   }).filter(x => Number.isInteger(x.hour) && Number.isInteger(x.minute));
 }
+let firedTaken = false;   // (don't send the alarm list before hearing which once alarms already rang: it would switch them back on)
 function syncNativeAlarms(force){
   if (!JA) return;
+  if (!firedTaken) { if (!nativeTakeFired.started) nativeTakeFired(); return; }
   const list = nativeAlarmList(), sig = JSON.stringify([list, S.settings.alarmAutoStop]);
   if (!force && sig === nativeSig) return;
   nativeSig = sig;
@@ -7108,10 +7132,10 @@ function syncNativeAlarms(force){
 }
 function nativeTakeFired(){
   if (!JA) return;
+  nativeTakeFired.started = true;
   JA.takeFiredOnce().then(r => {
     (r.ids || []).forEach(id => { const a = S.alarms[id]; if (a && a.enabled) putItem('alarms', id, Object.assign({}, a, {enabled:false})); });
-    scheduleRender();
-  }).catch(() => {});
+  }).catch(() => {}).then(() => { firedTaken = true; try { alarmTidy(); } catch (e) {} syncNativeAlarms(true); scheduleRender(); });
 }
 function nativeCheckSetup(){ if (JA) JA.checkSetup().then(r => { nativeSetup = r; scheduleRender(); }).catch(() => {}); }
 function nativeAlarmNote(){
