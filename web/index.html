@@ -51,7 +51,7 @@ html.desk-bar #updNotice{top:48px}
 #updNotice .un-x:hover{background:var(--surface-2)}
 .na-row small{display:block;font-weight:400;color:var(--ink-2);font-size:.78rem}
 </style>
-<script>window.JOEY_WEB_VERSION = 202612041137;</script>
+<script>window.JOEY_WEB_VERSION = 202612060120;</script>
 <script src="capacitor.js"></script>
 <script src="firebase-config.js"></script>
 <title>Joey's Multipurpose App</title>
@@ -293,7 +293,9 @@ textarea.in{resize:vertical;line-height:1.5}
 .ll-head-t{display:flex;flex-direction:column;min-width:0}
 .ll-head-t b{font-weight:750;font-size:1.0625rem}
 .ll-head-t small{color:var(--ink-2);font-size:.8rem}
-.ll-note{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
+.ll-note{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink)}
+.sfx-link-t{display:flex;align-items:center;gap:4px;color:var(--accent-ink)!important}.sfx-link-t .ic{width:13px;height:13px;flex:none}
+.ll-card .ll-strip{flex-wrap:wrap;overflow:visible}   /* the calendar's lifelog card grows to show all the text and every photo */
 .ll-strip{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
 .ll-strip::-webkit-scrollbar{display:none}
 .ll-thumb{flex:none;width:76px;height:76px;border-radius:var(--r-sm);overflow:hidden;border:1px solid var(--line)}
@@ -1768,7 +1770,7 @@ function chime(){
   if (S.settings.vibrate) { try { if (navigator.vibrate) navigator.vibrate([140, 80, 140]); } catch (e) {} }
   if (!S.settings.sound || S.settings.volume <= 0) return;
   const t = thFor('reminders');   // the reminder sound lives in the Reminders theme
-  if (t && sfxSlots(t, 'remDue').length) sfxPlay('remDue', t, true); else playTone('chime');
+  if (t && sfxHas(t, 'remDue')) sfxPlay('remDue', t, true); else playTone('chime');
 }
 // the reminder sound: a built-in tone, or a short clip of one of your songs
 let remClip = null;
@@ -1792,7 +1794,7 @@ function pushAlert(a){
   alerts = alerts.filter(x => x.id !== a.id).concat(a);
   renderAlerts(); chime();
   clearInterval(ringTimer); ringCount = 0;
-  if (S.settings.repeatAlert) ringTimer = setInterval(() => { if (!alerts.length || ++ringCount > 8) { clearInterval(ringTimer); return; } chime(); }, (thFor('reminders') && sfxSlots(thFor('reminders'), 'remDue').length) ? 7000 : 3500);
+  if (S.settings.repeatAlert) ringTimer = setInterval(() => { if (!alerts.length || ++ringCount > 8) { clearInterval(ringTimer); return; } chime(); }, sfxHas(thFor('reminders'), 'remDue') ? 7000 : 3500);
 }
 function dropAlert(id){ alerts = alerts.filter(x => x.id !== id); if (!alerts.length) clearInterval(ringTimer); renderAlerts(); }
 function renderAlerts(){
@@ -2354,7 +2356,7 @@ document.addEventListener('input', e => {
 document.addEventListener('input', e => { if (e.target && e.target.id === 'wakePause') { const o = $('#wakePauseOut'); if (o) o.textContent = e.target.value + ' s'; } });
 document.addEventListener('change', e => { if (e.target && e.target.id === 'wakeStrict') { try { localStorage.setItem('jma:wakeStrict', e.target.value); } catch (x) {} if (typeof syncWakeNative === 'function') syncWakeNative(true); } });
 document.addEventListener('change', e => { if (e.target && e.target.id === 'wakePause') { try { localStorage.setItem('jma:wakePause', String(e.target.value)); } catch (x) {} if (typeof syncWakeNative === 'function') syncWakeNative(true); } });
-document.addEventListener('change', e => { if (e.target && e.target.id === 'devVol') { const t = thFor(ui.screen); const ev = t && SFX.map(x => x[0]).find(k => sfxSlots(t, k).length); if (ev) sfxPlay(ev, t, true); else { ensureCtx(); playTone('chime'); } } });
+document.addEventListener('change', e => { if (e.target && e.target.id === 'devVol') { const t = thFor(ui.screen); const ev = t && SFX.map(x => x[0]).find(k => sfxHas(t, k)); if (ev) sfxPlay(ev, t, true); else { ensureCtx(); playTone('chime'); } } });
 function ensureCtx(){
   try { if (!actx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); } } catch (e) {}
   return actx;
@@ -5248,7 +5250,7 @@ const A = {
     if (i < 0 || j < 0 || j >= tabs.length) return;
     const x = tabs[i]; tabs[i] = tabs[j]; tabs[j] = x; saveSettings(); render();
   },
-  'test-sound': () => { setTimeout(() => { const t = thFor('reminders'); if (t && sfxSlots(t, 'remDue').length) sfxPlay('remDue', t, true); else playTone('chime'); }, 30); if (S.settings.vibrate) { try { navigator.vibrate && navigator.vibrate([140, 80, 140]); } catch (e) {} } },
+  'test-sound': () => { setTimeout(() => { const t = thFor('reminders'); if (t && sfxHas(t, 'remDue')) sfxPlay('remDue', t, true); else playTone('chime'); }, 30); if (S.settings.vibrate) { try { navigator.vibrate && navigator.vibrate([140, 80, 140]); } catch (e) {} } },
   'ai-example': t => { ui.aiText = t.dataset.v; render(); const el = $('#aiInput'); if (el) { el.focus(); try { el.setSelectionRange(el.value.length, el.value.length); } catch (e) {} } },
   'ai-stop': () => { if (aiCtl) aiCtl.abort(); },
   'ai-undo': () => { const inBud = buddyOpen; aiUndo(); if (inBud) { budLogAdd({who:'bud', text:'Undone. Everything is back the way it was.'}); buddyRefresh(); } },
@@ -5573,8 +5575,23 @@ const NOTE_SFX = [['notePlus','Tapping + for a new note'],['noteOpen','Opening a
 const NOTE_SFX_KEYS = NOTE_SFX.map(x => x[0]);
 function sfxNote(ev, color){
   const t = thFor(ui.screen), c = color || 'none';
-  sfxPlay(t && t.img && t.img['sfx_' + ev + '__' + c] ? ev + '__' + c : ev, t);
+  sfxPlay(t && sfxHas(t, ev + '__' + c) ? ev + '__' + c : ev, t);
 }
+/* Linked sounds (Joey: "link sounds… like a copy and paste"): a sound effect can use another one's sounds — Copy on one row,
+   Paste on another. Nothing is duplicated: t.sfxLink[ev] = {th, ev} points at the source (any theme), so a 100-sound set
+   plays as the same shuffled set in both places and changes to it show up in both. Its own sounds (if added later) win. */
+function sfxSrc(t, ev){
+  let cur = t, e = ev;
+  for (let i = 0; i < 5 && cur; i++) {
+    if (cur.img && cur.img['sfx_' + e]) return {t:cur, ev:e};
+    const L = cur.sfxLink && cur.sfxLink[e];
+    if (!L || !TH.themes[L.th]) return null;
+    cur = Object.assign({id:L.th}, TH.themes[L.th]); e = L.ev;
+  }
+  return null;
+}
+const sfxHas = (t, ev) => !!(t && sfxSrc(t, ev));
+let sfxClip = null;   // {th, ev, label}: the sound effect you tapped Copy on
 let sfxDelAt = 0;
 let sfxMute = 0;
 const sfxLast = {};
@@ -5612,20 +5629,21 @@ function sfxNorm(buf){
 }
 async function sfxPlay(ev, t, force){
   t = t === undefined ? thFor(ui.screen) : t;
-  if (!t || !t.img || !t.img['sfx_' + ev] || (sfxMute && !force)) return;
+  if (!t || (sfxMute && !force)) return;
+  const L = sfxSrc(t, ev); if (!L) return;   // its own sounds, or the ones it's linked to
   if (!S.settings.sound && !force) return;
   const vol = (t.sfxVol == null ? 70 : t.sfxVol) / 100 * ((t.sfxV && t.sfxV[ev] != null) ? t.sfxV[ev] : 100) / 100;
   if (vol <= 0) return;
   const ctx = ensureCtx(); if (!ctx) return;
   try { if (ctx.state === 'suspended') await ctx.resume(); } catch (e) {}
   // a slot can hold a set of sounds: one is picked at random each time (never the same one twice in a row)
-  const slots = sfxSlots(t, ev);
+  const slots = sfxSlots(L.t, L.ev);
   const slot = sfxDeckNext(t.id + ':' + ev, slots, sfxLast[t.id + ev]);
   sfxLast[t.id + ev] = slot;
-  const key = t.id + ':' + slot + ':' + t.img[slot];
+  const key = L.t.id + ':' + slot + ':' + L.t.img[slot];
   let e = sfxBufs[key];
   if (!e) {
-    try { const r = await IDB.get('th:' + t.id + ':' + slot); if (!r || !r.buf) return; const buf = await decodeAudio(ctx, r.buf.slice(0)); e = sfxBufs[key] = {buf, norm:sfxNorm(buf)}; }
+    try { const r = await IDB.get('th:' + L.t.id + ':' + slot); if (!r || !r.buf) return; const buf = await decodeAudio(ctx, r.buf.slice(0)); e = sfxBufs[key] = {buf, norm:sfxNorm(buf)}; }
     catch (err) { return; }
   }
   if (window.__jmaSfxLog) window.__jmaSfxLog.push(ev + ' x' + (e.norm * vol).toFixed(2));   // for testing only
@@ -5675,6 +5693,7 @@ async function thStoreSfx(id, ev, files, folder){
     img[slot] = v + i;
   }
   t.img = img;
+  if (t.sfxLink && t.sfxLink[ev]) { t.sfxLink = Object.assign({}, t.sfxLink); delete t.sfxLink[ev]; }
   const nm = good.length > 1 ? (folder || 'Mixed') + ' · ' + good.length + (good.length < total0 ? ' of ' + total0 : '') + ' sounds, picked at random' : String(good[0].f.name).replace(/\.[a-z0-9]+$/i, '');
   t.sfxN = Object.assign({}, t.sfxN, {[ev]:nm.slice(0, 80)});
   thSave(); thBusy = ''; thRefreshEditor();
@@ -5686,15 +5705,37 @@ function thRemoveSfx(id, ev){
   const t = TH.themes[id]; if (!t || !t.img) return;
   sfxSlots(Object.assign({id}, t), ev).forEach(k => { delete t.img[k]; IDB.del('th:' + id + ':' + k).catch(() => {}); const u = id + ':' + k; if (thUrls[u]) { URL.revokeObjectURL(thUrls[u]); delete thUrls[u]; } });
   if (t.sfxN) delete t.sfxN[ev]; if (t.sfxV) delete t.sfxV[ev];
+  if (t.sfxLink && t.sfxLink[ev]) { t.sfxLink = Object.assign({}, t.sfxLink); delete t.sfxLink[ev]; }
   thSave(); thRefreshEditor();
 }
+/* the name of a sound effect row, for "Linked to …" */
+function sfxLabel(ev){
+  const [base, col] = String(ev).split('__');
+  const f = SFX.concat(NOTE_SFX, [['voice', 'His voice chirps']]).find(x => x[0] === base);
+  return (f ? f[1] : base) + (col ? ' (' + (col === 'none' ? 'plain' : (HUE_NAMES[col] || col).toLowerCase()) + ' notes)' : '');
+}
+function sfxLinkText(t, ev){
+  const L = t.sfxLink && t.sfxLink[ev]; if (!L) return '';
+  const src = sfxSrc(t, ev), st = TH.themes[L.th];
+  if (!src) return 'Linked sound is gone';
+  const n = sfxSlots(src.t, src.ev).length;
+  return 'Linked to “' + sfxLabel(L.ev) + '”' + (L.th !== t.id && st ? ' in ' + (st.name || 'another theme') : '') + (n > 1 ? ' · ' + n + ' sounds' : '');
+}
 function thSfxRow(t, ev, label){
-  const on = !!(t.img && t.img['sfx_' + ev]), busy = thBusy === 'sfx_' + ev, sv = t.sfxV && t.sfxV[ev] != null ? t.sfxV[ev] : 100;
-  return '<div class="th-slot"><span class="th-prev' + (on ? '' : ' empty') + '">' + (on ? '<button type="button" class="th-sfx-play" data-action="th-sfx-play" data-ev="' + ev + '" aria-label="Play">' + icon('play') + '</button>' : icon('music')) + '</span>' +
-    '<span class="th-slot-t"><b>' + esc(label) + '</b>' + (on ? '<small>' + esc((t.sfxN && t.sfxN[ev]) || 'Your sound') + '</small>' : '') + '</span>' +
-    (busy ? '<span class="muted">Adding…</span>' : '<button type="button" class="btn sm" data-action="th-sfx-pick" data-ev="' + ev + '">' + (on ? 'Change' : 'Add') + '</button>' +
+  if (!t.id && thOpen) t = Object.assign({id:thOpen}, t);
+  const own = !!(t.img && t.img['sfx_' + ev]), linked = !own && !!(t.sfxLink && t.sfxLink[ev]), on = own || (linked && sfxHas(t, ev));
+  const busy = thBusy === 'sfx_' + ev, sv = t.sfxV && t.sfxV[ev] != null ? t.sfxV[ev] : 100;
+  const isClip = sfxClip && ((sfxClip.from === t.id && sfxClip.fromEv === ev) || (sfxClip.th === t.id && sfxClip.ev === ev)), canPaste = sfxClip && !isClip;
+  return '<div class="th-slot' + (linked ? ' sfx-linked' : '') + '"><span class="th-prev' + (on ? '' : ' empty') + '">' + (on ? '<button type="button" class="th-sfx-play" data-action="th-sfx-play" data-ev="' + ev + '" aria-label="Play">' + icon('play') + '</button>' : icon('music')) + '</span>' +
+    '<span class="th-slot-t"><b>' + esc(label) + '</b>' + (linked ? '<small class="sfx-link-t">' + icon('link') + esc(sfxLinkText(t, ev)) + '</small>' : own ? '<small>' + esc((t.sfxN && t.sfxN[ev]) || 'Your sound') + '</small>' : '') + '</span>' +
+    (busy ? '<span class="muted">Adding…</span>' :
+      // while a sound is copied, every other row just offers Paste (the copied one shows Copied: tap it to cancel)
+      isClip ? '<button type="button" class="btn sm accent" data-action="th-sfx-copy" data-ev="' + ev + '" title="Tap to cancel">Copied ✓</button>' :
+      canPaste ? '<button type="button" class="btn sm accent" data-action="th-sfx-paste" data-ev="' + ev + '" title="Use the copied sound here">Paste</button>' :
+      '<button type="button" class="btn sm" data-action="th-sfx-pick" data-ev="' + ev + '">' + (on ? 'Change' : 'Add') + '</button>' +
       '<button type="button" class="btn sm" data-action="th-sfx-dir" data-ev="' + ev + '" aria-label="Add a folder of sounds" title="Add a folder: plays a random one each time">' + icon('folder') + '</button>' +
-      (on ? '<button type="button" class="btn sm" data-action="th-sfx-rm" data-ev="' + ev + '" aria-label="Remove">' + icon('x') + '</button>' : '')) + '</div>' +
+      (on ? '<button type="button" class="btn sm" data-action="th-sfx-copy" data-ev="' + ev + '" aria-label="Copy this sound to link it somewhere else" title="Copy, then Paste on another sound to link them">' + icon('link') + '</button>' : '') +
+      (own || linked ? '<button type="button" class="btn sm" data-action="th-sfx-rm" data-ev="' + ev + '" aria-label="' + (linked ? 'Unlink' : 'Remove') + '">' + icon('x') + '</button>' : '')) + '</div>' +
     (on ? '<div class="th-sub th-size-row"><span>This sound</span><input type="range" class="th-sfxvol" data-ev="' + ev + '" min="0" max="200" step="10" value="' + sv + '" aria-label="' + esc(label) + ' volume"><output>' + sv + '%</output></div>' : '');
 }
 /* His voice when he talks back (hands-free on the phone): a voice file (like the Pikmin one) sets how the phone's
@@ -5780,7 +5821,7 @@ function thNotesHTML(id, slotRow, seg){
     '<div class="th-sfx-h"><b>Sounds</b></div>' + NOTE_SFX.map(([ev, l]) => thSfxRow(tt, ev, l)).join('');
   const colors = TH_NOTE_COLORS.map(([c, n]) => {
     const name = n.charAt(0).toUpperCase() + n.slice(1) + ' Notes';
-    const has = ['card_', 'nbg_'].some(p => img[p + c]) || NOTE_SFX_KEYS.some(ev => img['sfx_' + ev + '__' + c]) || (t.nColors && t.nColors[c]);
+    const has = ['card_', 'nbg_'].some(p => img[p + c]) || NOTE_SFX_KEYS.some(ev => img['sfx_' + ev + '__' + c] || (t.sfxLink && t.sfxLink[ev + '__' + c])) || (t.nColors && t.nColors[c]);
     const body = slotRow(['card_' + c, 'Picture on the card', '']) + slotRow(['nbg_' + c, 'Background when open', '']) +
       ncol(c, 'Open note color') +
       '<div class="th-sfx-h"><b>Sounds</b><small>Play instead of the All Notes sounds for ' + esc(n) + ' notes</small></div>' +
@@ -6747,8 +6788,35 @@ Object.assign(A, {
   },
   'th-sfx-pick': t => { thSfxEv = t.dataset.ev; const f = $('#thSfxFile'); if (f) f.click(); },
   'th-sfx-dir': t => { thSfxEv = t.dataset.ev; const f = $('#thSfxDir'); if (f) f.click(); },
+  'th-sfx-copy': t => {
+    const id = thOpen, ev = t.dataset.ev, th = TH.themes[id]; if (!th) return;
+    if (sfxClip && ((sfxClip.from === id && sfxClip.fromEv === ev) || (sfxClip.th === id && sfxClip.ev === ev))) { sfxClip = null; thRefreshEditor(); return; }   // tap again to cancel
+    const src = sfxSrc(Object.assign({id}, th), ev); if (!src) return;
+    sfxClip = {th:src.t.id, ev:src.ev, from:id, fromEv:ev};
+    const n = sfxSlots(src.t, src.ev).length;
+    thRefreshEditor(); toast('Copied “' + sfxLabel(ev) + '”' + (n > 1 ? ' (' + n + ' sounds)' : '') + '. Tap Paste on the sound that should play it too (any theme).');
+  },
+  'th-sfx-paste': async t => {
+    const id = thOpen, ev = t.dataset.ev, th = TH.themes[id]; if (!th || !sfxClip || !TH.themes[sfxClip.th]) return;
+    if (sfxClip.th === id && sfxClip.ev === ev) return;
+    if (th.img && th.img['sfx_' + ev]) {
+      const n = sfxSlots(Object.assign({id}, th), ev).length;
+      if (!await confirmAsk({title:'Replace the sound' + (n > 1 ? 's' : '') + ' for “' + (thRowName(t) || sfxLabel(ev)) + '”?', body:'Its ' + (n > 1 ? n + ' sounds are' : 'sound is') + ' deleted and it plays the copied ' + (sfxSlots(Object.assign({id:sfxClip.th}, TH.themes[sfxClip.th]), sfxClip.ev).length > 1 ? 'sounds' : 'sound') + ' instead.', yes:'Replace'})) return;
+      thRemoveSfx(id, ev);
+    }
+    const th2 = TH.themes[id];
+    th2.sfxLink = Object.assign({}, th2.sfxLink, {[ev]:{th:sfxClip.th, ev:sfxClip.ev}});
+    if (th2.sfxN) delete th2.sfxN[ev];
+    const from = sfxClip.ev; sfxClip = null;
+    thSave(); thRefreshEditor();
+    toast('Linked. It plays the same sounds as “' + sfxLabel(from) + '”.');
+    sfxPlay(ev, Object.assign({id}, th2), true);
+  },
   'th-sfx-rm': async t => {
     const id = thOpen, ev = t.dataset.ev, th = TH.themes[id]; if (!th) return;
+    if (!(th.img && th.img['sfx_' + ev]) && th.sfxLink && th.sfxLink[ev]) {   // linked: just unlink (the sounds stay where they came from)
+      th.sfxLink = Object.assign({}, th.sfxLink); delete th.sfxLink[ev]; thSave(); thRefreshEditor(); toast('Unlinked'); return;
+    }
     const n = sfxSlots(Object.assign({id}, th), ev).length, what = thRowName(t) || 'this sound';
     if (!await confirmAsk({title:(n > 1 ? 'Delete all ' + n + ' sounds' : 'Delete the sound') + ' for “' + what + '”?', body:(n > 1 ? 'All ' + n + ' sounds in this set will be removed' : 'The sound will be removed') + ' from this theme on all your devices. You’d have to add ' + (n > 1 ? 'them' : 'it') + ' again.'})) return;
     thRemoveSfx(id, ev);
@@ -7686,10 +7754,10 @@ async function remToneWav(kind, boost){
   return wavB64((await oc.startRendering()).getChannelData(0), sr, boost);
 }
 // the Reminders theme's "due" sound, evened out and set to its volume, as a short sound file the phone can play
-async function remThemeWav(t, boost){ return themeSfxWav(t, sfxSlots(t, 'remDue')[0], 'remDue', 1, boost); }
+async function remThemeWav(t, boost){ const L = sfxSrc(t, 'remDue'); return L ? themeSfxWav(t, sfxSlots(L.t, L.ev)[0], 'remDue', 1, boost, L.t.id) : ''; }
 // one of a theme's sound effects, evened out and set to its volume, as a WAV the phone can play (mul: extra volume)
-async function themeSfxWav(t, slot, ev, mul, boost){
-  const r = slot && await IDB.get('th:' + t.id + ':' + slot);
+async function themeSfxWav(t, slot, ev, mul, boost, from){   // from: the theme the sound really lives in (a linked sound)
+  const r = slot && await IDB.get('th:' + (from || t.id) + ':' + slot);
   if (!r || !r.buf) return '';
   const src = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(r.buf.slice(0));
   const vol = (mul == null ? 1 : mul) * (t.sfxVol == null ? 70 : t.sfxVol) / 100 * ((t.sfxV && t.sfxV[ev] != null) ? t.sfxV[ev] : 100) / 100;
@@ -7738,7 +7806,8 @@ async function voiceChirpsSend(id){
   for (let i = 0; i < n; i++) { let w = ''; try { w = await themeSfxWav(t, sl[i], 'voice', 1, 1); } catch (e) {} await JA.setWakeSound({theme:id, i, n, data:w || '', kind:'voice'}); }
   wakeVoiceSent[id] = voiceChirpKey(id); try { localStorage.setItem('jma:wakeVoiceSent', JSON.stringify(wakeVoiceSent)); } catch (e) {}
 }
-const wakeSndKey = id => { const t = TH.themes[id] || {}; return JSON.stringify(['all', !!(JA && JA.setWakeSound), sfxSlots(Object.assign({id}, t), 'buddy').map(k => k + ':' + (t.img || {})[k]), t.sfxVol, (t.sfxV || {}).buddy, devVol]); };
+const wakeSrc = id => { const L = sfxSrc(Object.assign({id}, TH.themes[id] || {}), 'buddy'); return L ? {id:L.t.id, slots:sfxSlots(L.t, L.ev), img:L.t.img || {}} : {id, slots:[], img:{}}; };
+const wakeSndKey = id => { const t = TH.themes[id] || {}, w = wakeSrc(id); return JSON.stringify(['all', !!(JA && JA.setWakeSound), w.id, w.slots.map(k => k + ':' + w.img[k]), t.sfxVol, (t.sfxV || {}).buddy, devVol]); };
 async function wakePic(id){
   const t = TH.themes[id], url = thImg(Object.assign({id}, t), 'mascot'); if (!url) return '';
   const im = new Image(); im.src = url; await im.decode();
@@ -7769,20 +7838,21 @@ async function syncWakeNative(force){
         // his sounds (ALL of them, up to 100), at this phone's volume; only sent when they changed
         if (wakeSnds[x.theme] !== wakeSndKey(x.theme)) {
           const t = Object.assign({id:x.theme}, TH.themes[x.theme]), mul = Math.min(1, devVol / 100), boost = Math.max(1, devVol / 100);
-          if (JA.setWakeSound) o._send = sfxSlots(t, 'buddy').slice(0, 100);   // sent one by one below (the phone picks from a shuffled deck)
-          else { const snd = []; for (const sl of sfxSlots(t, 'buddy').slice(0, 3)) { try { const w = await themeSfxWav(t, sl, 'buddy', mul, boost); if (w) snd.push(w); } catch (e) {} } o.sounds = snd; }
+          const ws = wakeSrc(x.theme);   // (his own sounds, or the ones they're linked to)
+          if (JA.setWakeSound) { o._send = ws.slots.slice(0, 100); o._from = ws.id; }   // sent one by one below (the phone picks from a shuffled deck)
+          else { const snd = []; for (const sl of ws.slots.slice(0, 3)) { try { const w = await themeSfxWav(t, sl, 'buddy', mul, boost, ws.id); if (w) snd.push(w); } catch (e) {} } o.sounds = snd; }
           o._sk = wakeSndKey(x.theme);
         }
         out.push(o);
       }
       const bias = (S.settings.customLines || []).map(l => l.say).concat(list.map(x => x.name), list.map(x => x.label)).filter(Boolean).slice(0, 60);
-      wakeSt = await JA.setWake({on, pause, voiceOnly, voiceStrict, screenOnly, bias, phrases:out.map(o => { const c = Object.assign({}, o); delete c._sk; delete c._send; return c; })});
+      wakeSt = await JA.setWake({on, pause, voiceOnly, voiceStrict, screenOnly, bias, phrases:out.map(o => { const c = Object.assign({}, o); delete c._sk; delete c._send; delete c._from; return c; })});
       for (const o of out) { if (wakeVoiceSent[o.theme] !== voiceChirpKey(o.theme)) { try { await voiceChirpsSend(o.theme); } catch (e) {} } }
       for (const o of out) {
         if (!o._send) continue;
         const t = Object.assign({id:o.theme}, TH.themes[o.theme]), mul = Math.min(1, devVol / 100), boost = Math.max(1, devVol / 100), n = o._send.length;
         if (!n) await JA.setWakeSound({theme:o.theme, i:0, n:0, data:''});
-        for (let i = 0; i < n; i++) { let w = ''; try { w = await themeSfxWav(t, o._send[i], 'buddy', mul, boost); } catch (e) {} await JA.setWakeSound({theme:o.theme, i, n, data:w || ''}); }
+        for (let i = 0; i < n; i++) { let w = ''; try { w = await themeSfxWav(t, o._send[i], 'buddy', mul, boost, o._from); } catch (e) {} await JA.setWakeSound({theme:o.theme, i, n, data:w || ''}); }
       }
       wakeKey = k;
       out.forEach(o => { if (o._sk) wakeSnds[o.theme] = o._sk; });
@@ -7807,9 +7877,9 @@ if (NATIVE && JA) {
 let remNatKey = null, remToneSent = null; try { remToneSent = localStorage.getItem('jma:remTone'); } catch (e) {}
 async function syncRemindersNative(){
   if (!JA || syncRemindersNative.busy || Date.now() - (syncRemindersNative.failAt || 0) < 60000) return;
-  const s = S.settings, items = remUpcoming(160), th = thFor('reminders'), slot = th && sfxSlots(th, 'remDue')[0];
+  const s = S.settings, items = remUpcoming(160), th = thFor('reminders'), rL = th && sfxSrc(th, 'remDue'), slot = rL && sfxSlots(rL.t, rL.ev)[0];
   // the sound: your Reminders theme's "due" sound, or Chime when it doesn't have one
-  let soundKey = slot ? 'theme:' + th.id + ':' + slot + ':' + th.img[slot] + ':' + (th.sfxVol == null ? 70 : th.sfxVol) + ':' + ((th.sfxV && th.sfxV.remDue) ?? 100) : 'chime';
+  let soundKey = slot ? 'theme:' + rL.t.id + ':' + slot + ':' + rL.t.img[slot] + ':' + (th.sfxVol == null ? 70 : th.sfxVol) + ':' + ((th.sfxV && th.sfxV.remDue) ?? 100) : 'chime';
   const sound = !s.sound || s.volume <= 0 || devVol <= 0 ? 'none' : 'tone:' + (slot ? 'theme' : 'chime');
   // the phone's own volume (Settings → Volume on this phone) turns the reminder sound down too
   const want = (slot ? 100 : s.volume) * devVol / 100, vol = Math.max(1, Math.min(100, Math.round(want)));

@@ -1,5 +1,11 @@
 [
  {
+  "release": 223,
+  "date": "2026-12-06",
+  "notes": "You can now link sounds: tap the link button on a sound in a theme, then Paste on another sound to make it play the same ones. The lifelog card on the calendar also shows all your text and photos now.",
+  "app": false
+ },
+ {
   "release": 222,
   "date": "2026-12-04",
   "notes": "The home screen widgets now show the date next to Today and Tomorrow too, and their days start at 4 AM like the app.",
