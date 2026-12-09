@@ -1,5 +1,11 @@
 [
  {
+  "release": 225,
+  "date": "2026-12-09",
+  "notes": "The weather widget now keeps the same highs and lows as the app when it updates itself each hour.",
+  "app": true
+ },
+ {
   "release": 224,
   "date": "2026-12-09",
   "notes": "The weather now uses the National Weather Service forecast (the same one your phone's weather app uses), and each day's low is now that night's low.",
