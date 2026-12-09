@@ -1,5 +1,11 @@
 [
  {
+  "release": 224,
+  "date": "2026-12-09",
+  "notes": "The weather now uses the National Weather Service forecast (the same one your phone's weather app uses), and each day's low is now that night's low.",
+  "app": false
+ },
+ {
   "release": 223,
   "date": "2026-12-06",
   "notes": "You can now link sounds: tap the link button on a sound in a theme, then Paste on another sound to make it play the same ones. The lifelog card on the calendar also shows all your text and photos now.",

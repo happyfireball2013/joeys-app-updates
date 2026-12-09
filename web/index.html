@@ -51,7 +51,7 @@ html.desk-bar #updNotice{top:48px}
 #updNotice .un-x:hover{background:var(--surface-2)}
 .na-row small{display:block;font-weight:400;color:var(--ink-2);font-size:.78rem}
 </style>
-<script>window.JOEY_WEB_VERSION = 202612060120;</script>
+<script>window.JOEY_WEB_VERSION = 202612091346;</script>
 <script src="capacitor.js"></script>
 <script src="firebase-config.js"></script>
 <title>Joey's Multipurpose App</title>
@@ -7064,6 +7064,84 @@ async function omPlaceName(lat, lon){
     return city ? city + (st ? ', ' + st : '') : (j.principalSubdivision || 'Your location');
   } catch (e) { return 'Your location'; }
 }
+/* ---- The National Weather Service forecast (US only, free, no key) ----
+   Joey: "The weather differs a lot from my weather app". Open-Meteo's raw model ran 3–8° off the NWS / his phone's weather app,
+   and its "low" was the lowest of the calendar day (often the early morning before a cold front) instead of the coming night's.
+   In the US the NWS's own forecast (what weather.gov and TV/phone apps start from) now sets each day's high, low, rain chance
+   and picture for the 7 days it covers, and its hourly forecast sets the hours; Open-Meteo fills in the rest (wind, UV,
+   sunrise, days 8–16). Anywhere else, or if the NWS doesn't answer, it's Open-Meteo alone. */
+const nwsIn = (lat, lon) => lat > 17 && lat < 72 && lon > -180 && lon < -64;
+function nwsCode(txt, pop){
+  const t = String(txt || '').toLowerCase(), wet = pop == null || pop >= 30;
+  if (wet && /thunder|t-storm/.test(t)) return 95;
+  if (wet && /snow|flurr|blizzard/.test(t)) return /light|flurr/.test(t) ? 71 : 73;
+  if (wet && /sleet|freezing|ice/.test(t)) return 66;
+  if (wet && /heavy rain/.test(t)) return 65;
+  if (wet && /shower/.test(t)) return 80;
+  if (wet && /rain/.test(t)) return /light/.test(t) ? 61 : 63;
+  if (wet && /drizzle/.test(t)) return 53;
+  if (/fog|haze|smoke/.test(t)) return 45;
+  const sky = t.split(/\bthen\b/)[0];
+  if (/mostly cloudy|considerable cloud/.test(sky)) return 3;
+  if (/partly/.test(sky)) return 2;
+  if (/mostly sunny|mostly clear|few clouds/.test(sky)) return 1;
+  if (/sunny|clear|fair/.test(sky)) return 0;
+  if (/cloudy|overcast/.test(sky)) return 3;
+  return 2;
+}
+async function nwsGet(url){ return withTimeout(fetch(url, {headers:{Accept:'application/geo+json'}}).then(r => { if (!r.ok) throw new Error('nws ' + r.status); return r.json(); }), 9000); }
+async function nwsForecast(lat, lon, metric){
+  if (!nwsIn(lat, lon)) return null;
+  const k = 'jma:nwsPt:' + omKeyFor(lat, lon);
+  let pt = null; try { pt = JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) {}
+  if (!pt || !pt.f || Date.now() - (pt.at || 0) > 30 * 864e5) {
+    const j = await nwsGet('https://api.weather.gov/points/' + lat.toFixed(4) + ',' + lon.toFixed(4));
+    const pr = j.properties || {}; if (!pr.forecast) return null;
+    pt = {f:pr.forecast, h:pr.forecastHourly, at:Date.now()};
+    try { localStorage.setItem(k, JSON.stringify(pt)); } catch (e) {}
+  }
+  const u = metric ? '?units=si' : '?units=us';
+  const [d, h] = await Promise.all([nwsGet(pt.f + u), pt.h ? nwsGet(pt.h + u).catch(() => null) : null]);
+  return {periods:(d.properties || {}).periods || [], hours:h ? (h.properties || {}).periods || [] : []};
+}
+// lays the NWS forecast over Open-Meteo's (same shape, so omShape doesn't care where numbers came from)
+function nwsOverlay(j, nws){
+  if (!nws || !nws.periods.length) return false;
+  const H = j.hourly || {}, D = j.daily || {}, idx = {};
+  (H.time || []).forEach((t, i) => { idx[t.slice(0, 13)] = i; });
+  nws.hours.forEach(p => {
+    const i = idx[String(p.startTime).slice(0, 13)]; if (i == null) return;
+    if (typeof p.temperature === 'number') H.temperature_2m[i] = p.temperature;
+    const pop = p.probabilityOfPrecipitation && p.probabilityOfPrecipitation.value; if (typeof pop === 'number' && H.precipitation_probability) H.precipitation_probability[i] = pop;
+    if (p.shortForecast) H.weather_code[i] = nwsCode(p.shortForecast, pop);
+  });
+  const di = {}; (D.time || []).forEach((t, i) => { di[t] = i; });
+  D.temperature_2m_night = (D.time || []).map(() => null);
+  D.nws = (D.time || []).map(() => null);
+  nws.periods.forEach(p => {
+    const ds = String(p.startTime).slice(0, 10), i = di[ds]; if (i == null) return;
+    const pop = p.probabilityOfPrecipitation && p.probabilityOfPrecipitation.value;
+    if (p.isDaytime) {
+      D.temperature_2m_max[i] = p.temperature;
+      D.weather_code[i] = nwsCode(p.shortForecast, pop);
+      D.nws[i] = p.shortForecast;
+      if (D.precipitation_probability_max) D.precipitation_probability_max[i] = typeof pop === 'number' ? pop : 0;
+    } else {
+      // a night belongs to the day it starts on ("Tonight", "Thursday Night"); one starting after midnight belongs to the day before
+      const hr = +String(p.startTime).slice(11, 13), k = hr < 12 ? di[addDays(ds, -1)] : i;
+      if (k != null) { D.temperature_2m_night[k] = p.temperature; if (D.precipitation_probability_max && k === i && !D.nws[k]) D.precipitation_probability_max[k] = typeof pop === 'number' ? pop : 0; }   // (tonight only: today's chance is tonight's)
+    }
+  });
+  return true;
+}
+// the night's low the way weather apps show it: the coldest hour from this evening to tomorrow morning (not the coldest hour
+// of the calendar day, which is often the early morning before a front)
+function nightLow(j, ds){
+  const H = j.hourly || {}, a = ds + 'T18', b = addDays(ds, 1) + 'T08';
+  let lo = null, n = 0;
+  (H.time || []).forEach((t, i) => { const k = t.slice(0, 13); if (k >= a && k <= b && typeof H.temperature_2m[i] === 'number') { n++; if (lo == null || H.temperature_2m[i] < lo) lo = H.temperature_2m[i]; } });
+  return n >= 10 ? lo : null;
+}
 function omShape(j, name){
   const metric = S.settings.wxUnit === 'metric', wu = metric ? 'km/h' : 'mph', pu = metric ? 'mm' : 'in';
   const c = j.current || {}, tz = j.timezone || '';
@@ -7095,13 +7173,14 @@ function omShape(j, name){
   const D = j.daily || {}, today = todayStr();
   let yesterday = null;
   const dailyForecast = (D.time || []).map((t, i) => {
-    if (t < today) { if (t === addDays(today, -1)) yesterday = {hi:Math.round(D.temperature_2m_max[i]), lo:Math.round(D.temperature_2m_min[i])}; return null; }
-    const w = wmo(D.weather_code[i], true), rain = D.precipitation_probability_max ? D.precipitation_probability_max[i] || 0 : 0, storm = D.weather_code[i] >= 95;
+    const nl = D.temperature_2m_night && D.temperature_2m_night[i] != null ? D.temperature_2m_night[i] : nightLow(j, t), lo = Math.round(nl != null ? nl : D.temperature_2m_min[i]);
+    if (t < today) { if (t === addDays(today, -1)) yesterday = {hi:Math.round(D.temperature_2m_max[i]), lo}; return null; }
+    const w = wmo(D.weather_code[i], true), nwsTxt = D.nws && D.nws[i], rain = D.precipitation_probability_max ? D.precipitation_probability_max[i] || 0 : 0, storm = D.weather_code[i] >= 95;
     return {date:t + 'T07:00', dayOfWeek:['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][parseYmd(t).getDay()],
-      day:{temperature:Math.round(D.temperature_2m_max[i]), icon:w.icon, phrase:w.phrase, rainProbabilityValue:rain, realFeelValue:dayFeel[t] != null ? dayFeel[t] : Math.round(D.temperature_2m_max[i]), sunrise:hm(D.sunrise && D.sunrise[i]), sunset:hm(D.sunset && D.sunset[i]),
+      day:{temperature:Math.round(D.temperature_2m_max[i]), icon:w.icon, phrase:nwsTxt || w.phrase, rainProbabilityValue:rain, realFeelValue:dayFeel[t] != null ? dayFeel[t] : Math.round(D.temperature_2m_max[i]), sunrise:hm(D.sunrise && D.sunrise[i]), sunset:hm(D.sunset && D.sunset[i]),
         extended:{gusts:Math.round(D.wind_gusts_10m_max[i]) + ' ' + wu, thunderstormProbability:(storm ? rain : 0) + '%', uv:{value:D.uv_index_max ? D.uv_index_max[i] : 0},
           rainValue:D.precipitation_sum ? D.precipitation_sum[i] || 0 : 0, snowValue:D.snowfall_sum ? D.snowfall_sum[i] || 0 : 0}},
-      night:{temperature:Math.round(D.temperature_2m_min[i]), icon:wmo(D.weather_code[i], false).icon, phrase:w.phrase, rainProbabilityValue:rain, extended:{rainValue:0, snowValue:0}}};
+      night:{temperature:lo, icon:wmo(D.weather_code[i], false).icon, phrase:w.phrase, rainProbabilityValue:rain, extended:{rainValue:0, snowValue:0}}};
   });
   return {current, hourly:{hourlyForecast}, daily:{dailyForecast:dailyForecast.filter(Boolean), yesterday, dayHours}};
 }
@@ -7142,11 +7221,13 @@ async function omRefresh(force){
       '&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,precipitation_probability_max,precipitation_sum,snowfall_sum,wind_gusts_10m_max,uv_index_max,sunrise,sunset' +
       '&forecast_days=16&past_days=1&timezone=auto' + (metric ? '' : '&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch');
     const j = await withTimeout(omGetJSON(url), 20000);
+    let src = 'Open-Meteo';
+    try { if (nwsOverlay(j, await nwsForecast(loc.lat, loc.lon, metric))) src = 'National Weather Service'; } catch (e) {}
     const shaped = omShape(j, name || 'Your location');
     weather.current = shaped.current; weather.hourly = shaped.hourly; weather.daily = shaped.daily;
     weather.at = {current:Date.now(), hourly:Date.now(), daily:Date.now()}; weather.err = {}; weather.sig = omSig();
     saveWx();
-    OM.status = 'Updated ' + new Date().toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'}) + ' · ' +
+    OM.status = 'Updated ' + new Date().toLocaleTimeString('en-US', {hour:'numeric', minute:'2-digit'}) + ' · ' + src + ' · ' +
       ({gps:'using your location', phone:'using your phone’s location', approx:'using approximate location from your internet', saved:'using your saved city', default:'using Pembroke Pines (location unavailable)'}[loc.src]) + (notes.length ? ' · ' + notes.join(' · ') : '');
   } catch (e) {
     weather.err = {current:navigator.onLine === false ? 'offline' : 'failed'};
@@ -7465,6 +7546,7 @@ function widgetData(){
     const rain = d0 ? Math.max(d0.day ? d0.day.rainProbabilityValue || 0 : 0, d0.night ? d0.night.rainProbabilityValue || 0 : 0) : 0;
     wx = {name:(cur.location && cur.location.localizedName) || s.wxName || 'Weather', temp:c.temperatureValue, feels:c.realFeelValue, phrase:c.phrase || '', emoji:wxEmoji(c.iconCode), rain,
       at:(weather.at && weather.at.current) || 0,
+      appAt:(weather.at && weather.at.daily) || 0,   // (the phone's hourly refresh keeps the app's day-by-day forecast while this is recent)
       updated:weather.at && weather.at.current ? 'Updated ' + fmtHM(pad(new Date(weather.at.current).getHours()) + ':' + pad(new Date(weather.at.current).getMinutes())) : '',
       days:(days || []).slice(0, 5).map((d, i) => ({d:i === 0 ? 'Today' : String(d.dayOfWeek || '').slice(0, 3), e:wxEmoji(d.day && d.day.icon), hi:d.day && d.day.temperature, lo:d.night && d.night.temperature,
         r:Math.max(d.day ? d.day.rainProbabilityValue || 0 : 0, d.night ? d.night.rainProbabilityValue || 0 : 0)}))};

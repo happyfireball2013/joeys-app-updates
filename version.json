@@ -1,5 +1,5 @@
 {
- "web": 202612060120,
+ "web": 202612091346,
  "files": [
   "capacitor.js",
   "changelog.json",
@@ -43,5 +43,5 @@
   "code": 36,
   "url": "https://raw.githubusercontent.com/happyfireball2013/joeys-app-updates/main/JoeysApp-Setup.exe"
  },
- "notes": "You can now link sounds: tap the link button on a sound in a theme, then Paste on another sound to make it play the same ones. The lifelog card on the calendar also shows all your text and photos now."
+ "notes": "The weather now uses the National Weather Service forecast (the same one your phone's weather app uses), and each day's low is now that night's low."
 }
