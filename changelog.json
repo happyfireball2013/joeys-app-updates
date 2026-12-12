@@ -1,5 +1,11 @@
 [
  {
+  "release": 226,
+  "date": "2026-12-11",
+  "notes": "The weather's big temperature now comes from the nearest weather station, and the hourly list starts with \"Now\" showing that same temperature.",
+  "app": false
+ },
+ {
   "release": 225,
   "date": "2026-12-09",
   "notes": "The weather widget now keeps the same highs and lows as the app when it updates itself each hour.",

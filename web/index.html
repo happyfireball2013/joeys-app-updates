@@ -51,7 +51,7 @@ html.desk-bar #updNotice{top:48px}
 #updNotice .un-x:hover{background:var(--surface-2)}
 .na-row small{display:block;font-weight:400;color:var(--ink-2);font-size:.78rem}
 </style>
-<script>window.JOEY_WEB_VERSION = 202612091346;</script>
+<script>window.JOEY_WEB_VERSION = 202612112201;</script>
 <script src="capacitor.js"></script>
 <script src="firebase-config.js"></script>
 <title>Joey's Multipurpose App</title>
@@ -3163,13 +3163,24 @@ function wxCardHTML(){
     '</button>';
 }
 const WX_UMB = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 0 1 9 9H3a9 9 0 0 1 9-9zm0 9v6.5a2 2 0 0 1-4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+/** The hourly list from this hour on (the forecast may have been fetched a while ago), 24 hours. */
+function wxHoursNow(){
+  const all = (weather.hourly && weather.hourly.hourlyForecast) || [], d = new Date();
+  const key = ymd(d) + 'T' + pad(d.getHours());
+  const hasDates = all.some(h => h.date);
+  const list = hasDates ? all.filter(h => !h.date || String(h.date).slice(0, 13) >= key) : all.slice();
+  const out = list.slice(0, 24).map(h => Object.assign({}, h));
+  if (out[0] && (!hasDates || String(out[0].date).slice(0, 13) === key)) out[0].isNow = true;
+  return out;
+}
 function wxForecastHTML(limit){
   let out = '';
-  const hrs = weather.hourly && weather.hourly.hourlyForecast;
+  const hrs = wxHoursNow();
   if (hrs && hrs.length) {
-    out += '<div class="sec-title"><span>Next ' + hrs.length + ' hours</span></div><div class="card"><div class="wx-hours">' + hrs.map(h => {
-      const pr = parseInt(h.precip, 10) || 0;
-      return '<div class="wx-hour"><span>' + esc(h.dateTime || '') + '</span>' + wxIcon(h.icon, !h.isDayLight) + '<b>' + deg(h.temperatureValue) + '</b><small' + (pr >= 30 ? ' class="wet"' : '') + '>' + (pr >= 10 ? pr + '%' : '') + '</small></div>';
+    const cc = weather.current && weather.current.currentConditions;
+    out += '<div class="sec-title"><span>Next ' + hrs.length + ' hours</span></div><div class="card"><div class="wx-hours">' + hrs.map((h, i) => {
+      const pr = parseInt(h.precip, 10) || 0, now = i === 0 && h.isNow && cc;   // the first spot is "Now", with the same temperature as the big number
+      return '<div class="wx-hour"><span>' + (now ? 'Now' : esc(h.dateTime || '')) + '</span>' + (now ? wxIcon(cc.iconCode, cc.isDayTime === false) : wxIcon(h.icon, !h.isDayLight)) + '<b>' + deg(now ? cc.temperatureValue : h.temperatureValue) + '</b><small' + (pr >= 30 ? ' class="wet"' : '') + '>' + (pr >= 10 ? pr + '%' : '') + '</small></div>';
     }).join('') + '</div></div>';
   }
   const all = weather.daily && weather.daily.dailyForecast;
@@ -7097,12 +7108,30 @@ async function nwsForecast(lat, lon, metric){
   if (!pt || !pt.f || Date.now() - (pt.at || 0) > 30 * 864e5) {
     const j = await nwsGet('https://api.weather.gov/points/' + lat.toFixed(4) + ',' + lon.toFixed(4));
     const pr = j.properties || {}; if (!pr.forecast) return null;
-    pt = {f:pr.forecast, h:pr.forecastHourly, at:Date.now()};
+    pt = {f:pr.forecast, h:pr.forecastHourly, os:pr.observationStations, at:Date.now()};
     try { localStorage.setItem(k, JSON.stringify(pt)); } catch (e) {}
   }
+  if (pt.os && !pt.st) {   // the nearest weather station, for the temperature right now
+    try { const sj = await nwsGet(pt.os); const f = (sj.features || [])[0]; if (f && f.properties) { pt.st = f.properties.stationIdentifier; localStorage.setItem(k, JSON.stringify(pt)); } } catch (e) {}
+  }
   const u = metric ? '?units=si' : '?units=us';
-  const [d, h] = await Promise.all([nwsGet(pt.f + u), pt.h ? nwsGet(pt.h + u).catch(() => null) : null]);
-  return {periods:(d.properties || {}).periods || [], hours:h ? (h.properties || {}).periods || [] : []};
+  const [d, h, ob] = await Promise.all([nwsGet(pt.f + u), pt.h ? nwsGet(pt.h + u).catch(() => null) : null,
+    pt.st ? nwsGet('https://api.weather.gov/stations/' + pt.st + '/observations/latest').catch(() => null) : null]);
+  return {periods:(d.properties || {}).periods || [], hours:h ? (h.properties || {}).periods || [] : [], obs:ob && ob.properties, metric};
+}
+// "right now" = what the nearest NWS station measured (if it reported in the last 90 minutes), so the big number matches
+// reality and the first hour of the hourly list (Joey: "Why doesn't the 58 line up with 10:00's 61?")
+function nwsNow(j, nws){
+  const o = nws && nws.obs; if (!o || !o.timestamp || Date.now() - Date.parse(o.timestamp) > 90 * 6e4) return false;
+  const v = x => x && typeof x.value === 'number' ? x.value : null, tc = v(o.temperature); if (tc == null) return false;
+  const c = j.current = j.current || {}, m = nws.metric;
+  c.temperature_2m = m ? tc : tc * 9 / 5 + 32;
+  if (v(o.relativeHumidity) != null) c.relative_humidity_2m = v(o.relativeHumidity);
+  if (v(o.windSpeed) != null) c.wind_speed_10m = m ? v(o.windSpeed) : v(o.windSpeed) / 1.609;
+  if (v(o.windGust) != null) c.wind_gusts_10m = m ? v(o.windGust) : v(o.windGust) / 1.609;
+  if (v(o.windDirection) != null) c.wind_direction_10m = v(o.windDirection);
+  if (o.textDescription) c.weather_code = nwsCode(o.textDescription, null);
+  return true;
 }
 // lays the NWS forecast over Open-Meteo's (same shape, so omShape doesn't care where numbers came from)
 function nwsOverlay(j, nws){
@@ -7155,7 +7184,7 @@ function omShape(j, name){
   const H = j.hourly || {}, times = H.time || [];
   const nowKey = (c.time || '').slice(0, 13);
   let start = times.findIndex(t => t.slice(0, 13) >= nowKey); if (start < 0) start = 0;
-  const hourlyForecast = times.slice(start, start + 24).map((t, k) => {
+  const hourlyForecast = times.slice(start, start + 30).map((t, k) => {
     const i = start + k, day = H.is_day ? H.is_day[i] !== 0 : true, w = wmo(H.weather_code[i], day), hr = +t.slice(11, 13);
     return {temperatureValue:Math.round(H.temperature_2m[i]), precip:(H.precipitation_probability ? H.precipitation_probability[i] || 0 : 0) + '%', icon:w.icon, isDayLight:day,
       dateTime:(hr % 12 || 12) + (hr < 12 ? ' AM' : ' PM'), date:t, extended:{gustsValue:H.wind_gusts_10m ? Math.round(H.wind_gusts_10m[i]) : 0}};
@@ -7222,7 +7251,7 @@ async function omRefresh(force){
       '&forecast_days=16&past_days=1&timezone=auto' + (metric ? '' : '&temperature_unit=fahrenheit&wind_speed_unit=mph&precipitation_unit=inch');
     const j = await withTimeout(omGetJSON(url), 20000);
     let src = 'Open-Meteo';
-    try { if (nwsOverlay(j, await nwsForecast(loc.lat, loc.lon, metric))) src = 'National Weather Service'; } catch (e) {}
+    try { const nws = await nwsForecast(loc.lat, loc.lon, metric); if (nwsOverlay(j, nws)) src = 'National Weather Service'; nwsNow(j, nws); } catch (e) {}
     const shaped = omShape(j, name || 'Your location');
     weather.current = shaped.current; weather.hourly = shaped.hourly; weather.daily = shaped.daily;
     weather.at = {current:Date.now(), hourly:Date.now(), daily:Date.now()}; weather.err = {}; weather.sig = omSig();

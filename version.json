@@ -1,5 +1,5 @@
 {
- "web": 202612091346,
+ "web": 202612112201,
  "files": [
   "capacitor.js",
   "changelog.json",
@@ -43,5 +43,5 @@
   "code": 36,
   "url": "https://raw.githubusercontent.com/happyfireball2013/joeys-app-updates/main/JoeysApp-Setup.exe"
  },
- "notes": "The weather widget now keeps the same highs and lows as the app when it updates itself each hour."
+ "notes": "The weather's big temperature now comes from the nearest weather station, and the hourly list starts with \"Now\" showing that same temperature."
 }
